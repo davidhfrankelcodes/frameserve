@@ -14,6 +14,17 @@
   //  - awake=1 (request Screen Wake Lock; default on)
   //  - transition=fade|none|slide (default: fade)
   //  - pair=1 (show two vertical photos side by side; default on)
+  // Each effect animates the incoming slide over the outgoing one.
+  const EFFECTS = {
+    fade: [{ opacity: 0 }, { opacity: 1 }],
+    slide: [{ transform: "translateX(100%)" }, { transform: "translateX(0)" }],
+    "slide-right": [{ transform: "translateX(-100%)" }, { transform: "translateX(0)" }],
+    "slide-up": [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }],
+    zoom: [{ opacity: 0, transform: "scale(1.25)" }, { opacity: 1, transform: "scale(1)" }],
+    wipe: [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }],
+  };
+  let lastEffect = "";
+
   const params = new URLSearchParams(location.search);
 
   // Defaults come from the server (/api/config); URL params override them.
@@ -25,10 +36,10 @@
   const order = (params.get("order") || "mtime_desc");
   const refreshSeconds = clampInt(params.get("refresh"), 60, 5, 3600);
   const keepAwake = truthy(params.get("awake"), true);
-  const transition = validTransition(params.get("transition"));
+  let transition = "random";
+  let background = "black";
 
   const stage = document.getElementById("stage");
-  stage.classList.add("trans-" + transition);
   if (fit === "cover") stage.classList.add("fit-cover");
 
   if (!showHud) hud.classList.add("hidden");
@@ -103,9 +114,8 @@
   }
 
   function validTransition(v) {
-    const allowed = ["fade", "none", "slide"];
     const s = (v || "").toLowerCase().trim();
-    return allowed.includes(s) ? s : "fade";
+    return (s === "none" || s === "random" || Object.prototype.hasOwnProperty.call(EFFECTS, s)) ? s : "random";
   }
 
   const currentSlide = () => (active === "A" ? slideA : slideB);
@@ -114,14 +124,21 @@
   function swapLayers() {
     const cur = currentSlide();
     const nxt = nextSlide();
-    nxt.classList.remove("exiting");
-    if (transition === "slide") {
-      cur.classList.add("exiting");
-      setTimeout(() => cur.classList.remove("exiting"), 950);
-    }
     cur.classList.remove("visible");
+    cur.classList.add("under");
+    nxt.classList.remove("under");
     nxt.classList.add("visible");
     active = (active === "A") ? "B" : "A";
+
+    let name = transition;
+    if (name === "random") {
+      const choices = Object.keys(EFFECTS).filter(n => n !== lastEffect);
+      name = choices[Math.floor(Math.random() * choices.length)];
+    }
+    lastEffect = name;
+    if (name !== "none" && nxt.animate) {
+      nxt.animate(EFFECTS[name], { duration: 900, easing: "ease-in-out" });
+    }
   }
 
   // Loads the photo and reports its orientation. Browsers apply EXIF rotation.
@@ -207,7 +224,17 @@
     await Promise.all(imgs.map(img => img.decode().catch(() => {})));
     const target = nextSlide();
     target.textContent = "";
-    imgs.forEach(img => target.appendChild(img));
+    imgs.forEach((img) => {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      if (background === "blur") {
+        const back = img.cloneNode();
+        back.className = "backdrop";
+        cell.appendChild(back);
+      }
+      cell.appendChild(img);
+      target.appendChild(cell);
+    });
     requestAnimationFrame(swapLayers);
     updateStatus();
   }
@@ -336,6 +363,8 @@
     shuffle = truthy(params.get("shuffle"), cfg.shuffle ?? true);
     count = clampInt(params.get("count"), cfg.count || 2, 1, 3);
     if (!truthy(params.get("pair"), true)) count = 1;
+    transition = validTransition(params.get("transition") || cfg.transition);
+    background = (params.get("bg") || cfg.background || "black").toLowerCase();
   }
 
   async function boot() {

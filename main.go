@@ -103,9 +103,11 @@ func main() {
 
 	// API: slideshow defaults, set through environment variables
 	config := map[string]any{
-		"count":   envInt("IMAGES_PER_SLIDE", 2, 1, 3),
-		"seconds": envInt("SLIDE_SECONDS", 10, 1, 3600),
-		"shuffle": envBool("SHUFFLE", true),
+		"count":      envInt("IMAGES_PER_SLIDE", 2, 1, 3),
+		"seconds":    envInt("SLIDE_SECONDS", 10, 1, 3600),
+		"shuffle":    envBool("SHUFFLE", true),
+		"transition": strings.ToLower(getenv("TRANSITION", "random")),
+		"background": strings.ToLower(getenv("BACKGROUND", "black")),
 	}
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
