@@ -133,7 +133,7 @@ html, body {
 
 .menu.hidden { display: none; }
 
-.menu-row { display: flex; gap: 8px; }
+.menu-row { display: grid; grid-template-columns: repeat(5, 44px); gap: 8px; }
 
 .menu button {
   min-width: 44px;
@@ -149,3 +149,6 @@ html, body {
 .menu button.selected { background: #1769aa; border-color: #9ad1ff; }
 
 .menu a { color: #9ad1ff; text-align: center; padding: 6px; }
+
+/* Keep the taller menu usable on small screens. */
+.menu { max-height: calc(100% - 100px); overflow-y: auto; }

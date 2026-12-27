@@ -8,7 +8,7 @@ This is a fork of [davidhfrankelcodes/frameserve](https://github.com/davidhfrank
 
 ## What's changed in this fork
 
-- **Photo grids:** up to 6 across and 3 high.
+- **Photo grids:** up to 10 across and 5 high.
 - **Transition time:** adjustable from 0 to 10 seconds.
 - **One-at-a-time changes:** one vertical photo is replaced while the others stay, in a random position.
 - **Subfolders:** photos in all subfolders are included.
@@ -63,7 +63,7 @@ To update, repeat step 1, then apply the container again.
 
 Open `/admin`, or tap or move the mouse to show the **☰** button and choose **All settings**. Saved changes reach every screen within a few seconds.
 
-The **☰** menu (or the **M** key) also sets 1 to 6 photos across and 1 to 3 rows for that screen only. **Use default** goes back to the server setting. URL options override both.
+The **☰** menu (or the **M** key) also sets 1 to 10 photos across and 1 to 5 rows for that screen only. **Use default** goes back to the server setting. URL options override both.
 
 Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
 
@@ -80,10 +80,10 @@ These override the server settings for one device, for example `/?count=3&second
 
 | Option | Values |
 |---|---|
-| `count` (across) | `1` to `6` |
-| `rows` | `1`, `2`, `3` |
+| `count` (across) | `1` to `10` |
+| `rows` | `1` to `5` |
 | `duration` | transition seconds, `0` to `10` |
-| `seconds` | `1` to `3600` |
+| `seconds` | `0.1` to `3600`, in tenths |
 | `shuffle`, `single` | `1` or `0` |
 | `kenburns` | same values as `KEN_BURNS` |
 | `transition` | same values as `TRANSITION` |
@@ -123,7 +123,7 @@ Point the proxy at `http://<your-server>:8080` and have it send the `X-Forwarded
 - Hidden files and folders, and Synology `@eaDir` folders, are skipped.
 - Symlinked folders are not followed.
 - With 1 row, only vertical photos sit side by side, on landscape screens. Horizontal photos show on their own.
-- With 2 or 3 rows, all photos fill the grid. Set photo fit to **Fill the space** to remove gaps (this crops).
+- With 2 or more rows, all photos fill the grid. Set photo fit to **Fill the space** to remove gaps (this crops).
 - A transition is never longer than 90% of the time between changes.
 - A vertical photo may be reused to fill an empty spot.
 

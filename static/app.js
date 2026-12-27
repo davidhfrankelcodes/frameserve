@@ -45,9 +45,10 @@
     const cfg = serverConfig;
     const pick = (name, key) => params.get(name) ?? cfg[key || name];
     const bool = (name, def) => truthy(params.get(name), cfg[name] ?? def);
-    seconds = clampInt(pick("seconds"), 10, 1, 3600);
-    count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 6);
-    rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 3);
+    const every = parseFloat(pick("seconds"));
+    seconds = Number.isFinite(every) ? Math.max(0.1, Math.min(3600, every)) : 10;
+    count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 10);
+    rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 5);
     if (!truthy(params.get("pair"), true)) count = rows = 1;
     total = count * rows;
     const wanted = parseFloat(pick("duration"));
@@ -77,7 +78,7 @@
 
   let photos = [];
   let queue = [];     // photos still to show in this cycle
-  let history = [];   // slides already shown (1 to 18 photos each)
+  let history = [];   // slides already shown (1 to 50 photos each)
   let pos = -1;       // current position in history
   let busy = false;
   const portraitCache = new Map(); // url -> true | false | null (unloadable)
