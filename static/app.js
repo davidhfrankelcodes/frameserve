@@ -46,7 +46,7 @@
     const pick = (name, key) => params.get(name) ?? cfg[key || name];
     const bool = (name, def) => truthy(params.get(name), cfg[name] ?? def);
     const every = parseFloat(pick("seconds"));
-    seconds = Number.isFinite(every) ? Math.max(0.1, Math.min(3600, every)) : 10;
+    seconds = Number.isFinite(every) ? Math.max(0.05, Math.min(3600, every)) : 10;
     count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 15);
     rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 5);
     if (!truthy(params.get("pair"), true)) count = rows = 1;
@@ -365,6 +365,22 @@
     updateStatus();
   }
 
+  // For very fast timing, load the next few photos before they are needed.
+  const ahead = new Map(); // url -> Image, kept so it stays in memory
+  function preloadAhead() {
+    if (seconds >= 1) return ahead.clear();
+    const next = queue.slice(0, 12);
+    const keep = new Set(next.map(p => p.url));
+    for (const url of [...ahead.keys()]) if (!keep.has(url)) ahead.delete(url);
+    for (const p of next) {
+      if (ahead.has(p.url)) continue;
+      const img = new Image();
+      img.src = p.url;
+      img.decode().catch(() => {});
+      ahead.set(p.url, img);
+    }
+  }
+
   // step: +1 for next, -1 for previous
   async function show(step) {
     if (busy || !photos.length) return;
@@ -384,6 +400,7 @@
         pos = history.length - 1;
       }
       await render(history[pos]);
+      preloadAhead();
     } finally {
       busy = false;
     }

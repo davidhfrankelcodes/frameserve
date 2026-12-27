@@ -86,8 +86,8 @@ func (s Settings) validate() error {
 		return errors.New("rows must be 1 to 5")
 	case s.Duration < 0 || s.Duration > 10:
 		return errors.New("transition time must be 0 to 10 seconds")
-	case s.Seconds < 0.1 || s.Seconds > 3600:
-		return errors.New("seconds must be 0.1 to 3600")
+	case s.Seconds < 0.05 || s.Seconds > 3600:
+		return errors.New("seconds must be 0.05 to 3600")
 	case s.Refresh < 5 || s.Refresh > 3600:
 		return errors.New("folder re-scan must be 5 to 3600 seconds")
 	case !slices.Contains(transitions, s.Transition),

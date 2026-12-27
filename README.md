@@ -83,7 +83,7 @@ These override the server settings for one device, for example `/?count=3&second
 | `count` (across) | `1` to `15` |
 | `rows` | `1` to `5` |
 | `duration` | transition seconds, `0` to `10` |
-| `seconds` | `0.1` to `3600`, in tenths |
+| `seconds` | `0.05` to `3600` |
 | `shuffle`, `single` | `1` or `0` |
 | `kenburns` | same values as `KEN_BURNS` |
 | `transition` | same values as `TRANSITION` |
