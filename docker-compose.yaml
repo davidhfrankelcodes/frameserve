@@ -10,5 +10,8 @@ services:
     environment:
       - PORT=${PORT:-80}
       - PHOTOS_DIR=/photos
+      - IMAGES_PER_SLIDE=${IMAGES_PER_SLIDE:-2} # vertical photos side by side: 2 or 3 (1 = off)
+      - SLIDE_SECONDS=${SLIDE_SECONDS:-10}      # delay between slides
+      - SHUFFLE=${SHUFFLE:-true}               # true or false
       - AUTH_TOKEN=${AUTH_TOKEN:-change-me-to-your-password}
     restart: ${RESTART_POLICY:-unless-stopped}

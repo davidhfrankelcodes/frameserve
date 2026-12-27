@@ -101,6 +101,18 @@ func main() {
 		serveEmbeddedFile(w, r, path, "")
 	})
 
+	// API: slideshow defaults, set through environment variables
+	config := map[string]any{
+		"count":   envInt("IMAGES_PER_SLIDE", 2, 1, 3),
+		"seconds": envInt("SLIDE_SECONDS", 10, 1, 3600),
+		"shuffle": envBool("SHUFFLE", true),
+	}
+	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(config)
+	})
+
 	// API: list photos
 	mux.HandleFunc("/api/photos", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -206,6 +218,26 @@ func getenv(k, def string) string {
 		return def
 	}
 	return v
+}
+
+func envInt(k string, def, min, max int) int {
+	n, err := strconv.Atoi(getenv(k, strconv.Itoa(def)))
+	if err != nil || n < min || n > max {
+		log.Printf("invalid %s, using %d (allowed %d-%d)", k, def, min, max)
+		return def
+	}
+	return n
+}
+
+func envBool(k string, def bool) bool {
+	switch strings.ToLower(getenv(k, strconv.FormatBool(def))) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	log.Printf("invalid %s, using %v", k, def)
+	return def
 }
 
 func serveEmbeddedFile(w http.ResponseWriter, r *http.Request, path string, forcedContentType string) {

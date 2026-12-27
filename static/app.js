@@ -15,10 +15,11 @@
   //  - transition=fade|none|slide (default: fade)
   //  - pair=1 (show two vertical photos side by side; default on)
   const params = new URLSearchParams(location.search);
-  const pair = truthy(params.get("pair"), true);
 
-  const seconds = clampInt(params.get("seconds"), 10, 1, 3600);
-  const shuffle = truthy(params.get("shuffle"), true);
+  // Defaults come from the server (/api/config); URL params override them.
+  let seconds = 10;
+  let shuffle = true;
+  let count = 2;
   const fit = (params.get("fit") || "contain").toLowerCase();
   const showHud = truthy(params.get("hud"), false);
   const order = (params.get("order") || "mtime_desc");
@@ -171,19 +172,21 @@
       if (!first) return null;
       const portrait = await isPortrait(first);
       if (portrait === null) continue; // broken file: skip
-      if (!pair || !portrait || window.innerWidth <= window.innerHeight) return [first];
+      const slide = [first];
+      if (!portrait || window.innerWidth <= window.innerHeight) return slide;
 
-      // Find a partner among photos not yet shown in this cycle.
-      for (let i = 0; i < queue.length; i++) {
-        if (await isPortrait(queue[i])) return [first, queue.splice(i, 1)[0]];
+      // Fill the slide with photos not yet shown in this cycle.
+      for (let i = 0; i < queue.length && slide.length < count; i++) {
+        if (await isPortrait(queue[i])) { slide.push(queue.splice(i, 1)[0]); i--; }
       }
-      // None left: reuse the one shown longest ago.
+      // Not enough left: reuse the ones shown longest ago.
       const byName = new Map(photos.map(p => [p.name, p]));
       for (const name of [...seen]) {
+        if (slide.length >= count) break;
         const p = byName.get(name);
-        if (p && p.name !== first.name && await isPortrait(p)) return [first, p];
+        if (p && !slide.some(x => x.name === name) && await isPortrait(p)) slide.push(p);
       }
-      return [first];
+      return slide;
     }
     return null;
   }
@@ -321,7 +324,22 @@
     });
   }
 
+  async function loadConfig() {
+    let cfg = {};
+    try {
+      const res = await fetch("/api/config", { cache: "no-store" });
+      if (res.ok) cfg = await res.json();
+    } catch {
+      // keep built-in defaults
+    }
+    seconds = clampInt(params.get("seconds"), cfg.seconds || 10, 1, 3600);
+    shuffle = truthy(params.get("shuffle"), cfg.shuffle ?? true);
+    count = clampInt(params.get("count"), cfg.count || 2, 1, 3);
+    if (!truthy(params.get("pair"), true)) count = 1;
+  }
+
   async function boot() {
+    await loadConfig();
     bindKeys();
 
     // Best-effort attempt to keep screen awake while visible.
