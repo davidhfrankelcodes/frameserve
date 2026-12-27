@@ -67,7 +67,7 @@ To update, repeat step 1, then apply the container again.
 | `ONE_AT_A_TIME` | `true`, `false` | `true` | Replace one vertical photo at a time |
 | `TRANSITION` | `random`, `fade`, `slide`, `slide-right`, `slide-up`, `zoom`, `wipe`, `none` | `random` | Animation between photos |
 | `BACKGROUND` | `black`, `blur` | `black` | What fills the space around photos |
-| `KEN_BURNS` | `true`, `false` | `true` | Slow zoom and pan |
+| `KEN_BURNS` | `off`, `subtle`, `medium`, `strong`, `extreme` | `medium` | Strength of the slow zoom and pan |
 | `AUTH_TOKEN` | any string | none (Compose file sets one) | Shared password |
 
 With one-at-a-time on, `SLIDE_SECONDS` is the time between single swaps. With 3 across and 10 seconds, each photo stays up about 30 seconds.
@@ -80,7 +80,8 @@ These override the server settings for one device, for example `/?count=3&second
 |---|---|
 | `count` | `1`, `2`, `3` |
 | `seconds` | `1` to `3600` |
-| `shuffle`, `single`, `kenburns` | `1` or `0` |
+| `shuffle`, `single` | `1` or `0` |
+| `kenburns` | same values as `KEN_BURNS` |
 | `transition` | same values as `TRANSITION` |
 | `bg` | `black`, `blur` |
 | `fit` | `contain` (default), `cover` |
@@ -120,7 +121,7 @@ These override the server settings for one device, for example `/?count=3&second
 
 - **Settings have no effect:** open `/api/config`. A `404` means an old image is still running, so rebuild and recreate the container.
 - **No pictures:** add `?hud=1` to see the status message, and check the container logs.
-- **Choppy animation on older devices:** set `KEN_BURNS=false` or `BACKGROUND=black`.
+- **Choppy animation on older devices:** set `KEN_BURNS=off` or `BACKGROUND=black`.
 
 ## Endpoints
 

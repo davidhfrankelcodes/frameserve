@@ -110,7 +110,7 @@ func main() {
 		"transition": strings.ToLower(getenv("TRANSITION", "random")),
 		"background": strings.ToLower(getenv("BACKGROUND", "black")),
 		"single":     envBool("ONE_AT_A_TIME", true),
-		"kenburns":   envBool("KEN_BURNS", true),
+		"kenburns":   strings.ToLower(getenv("KEN_BURNS", "medium")),
 	}
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")

@@ -32,7 +32,7 @@
   let shuffle = true;
   let count = 2;
   let single = true;   // replace one vertical photo at a time
-  let kenBurns = true;
+  let kenBurns = "medium";
   let shown = [];      // photos currently on screen
   const fit = (params.get("fit") || "contain").toLowerCase();
   const showHud = truthy(params.get("hud"), false);
@@ -238,13 +238,29 @@
     setStatus(`${names} • ${photos.length} photos • ${paused ? "paused" : seconds + "s"} • ${shuffle ? "shuffle" : "ordered"} • fit=${fit}`);
   }
 
+  // zoom = largest scale; drift = largest pan in percent (kept small enough to hide edges).
+  const KEN_BURNS_LEVELS = {
+    off: null,
+    subtle: { zoom: 1.06, drift: 1 },
+    medium: { zoom: 1.12, drift: 2 },
+    strong: { zoom: 1.25, drift: 5 },
+    extreme: { zoom: 1.4, drift: 8 },
+  };
+
+  function kenBurnsLevel(v) {
+    const s = String(v || "").toLowerCase().trim();
+    if (["0", "false", "no", "off"].indexOf(s) !== -1) return "off";
+    return Object.prototype.hasOwnProperty.call(KEN_BURNS_LEVELS, s) ? s : "medium"; // includes "true"/"1"
+  }
+
   // Slow zoom and drift that runs for as long as the photo is on screen.
   function startKenBurns(img) {
-    if (!kenBurns || !img.animate) return;
-    const drift = () => (Math.random() * 4 - 2).toFixed(2) + "%";
+    const level = KEN_BURNS_LEVELS[kenBurns];
+    if (!level || !img.animate) return;
+    const drift = () => ((Math.random() * 2 - 1) * level.drift).toFixed(2) + "%";
     const frames = [
       { transform: "scale(1) translate(0, 0)" },
-      { transform: `scale(1.12) translate(${drift()}, ${drift()})` },
+      { transform: `scale(${level.zoom}) translate(${drift()}, ${drift()})` },
     ];
     if (Math.random() < 0.5) frames.reverse(); // zoom out instead of in
     img.animate(frames, {
@@ -480,7 +496,7 @@
     if (!truthy(params.get("pair"), true)) count = 1;
     transition = validTransition(params.get("transition") || cfg.transition);
     single = truthy(params.get("single"), cfg.single ?? true);
-    kenBurns = truthy(params.get("kenburns"), cfg.kenburns ?? true);
+    kenBurns = kenBurnsLevel(params.get("kenburns") || cfg.kenburns);
     background = (params.get("bg") || cfg.background || "black").toLowerCase();
   }
 
