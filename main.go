@@ -108,6 +108,7 @@ func main() {
 		"shuffle":    envBool("SHUFFLE", true),
 		"transition": strings.ToLower(getenv("TRANSITION", "random")),
 		"background": strings.ToLower(getenv("BACKGROUND", "black")),
+		"single":     envBool("ONE_AT_A_TIME", true),
 	}
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")

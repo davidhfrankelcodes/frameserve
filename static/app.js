@@ -31,6 +31,8 @@
   let seconds = 10;
   let shuffle = true;
   let count = 2;
+  let single = true;   // replace one vertical photo at a time
+  let shown = [];      // photos currently on screen
   const fit = (params.get("fit") || "contain").toLowerCase();
   const showHud = truthy(params.get("hud"), false);
   const order = (params.get("order") || "mtime_desc");
@@ -129,16 +131,6 @@
     nxt.classList.remove("under");
     nxt.classList.add("visible");
     active = (active === "A") ? "B" : "A";
-
-    let name = transition;
-    if (name === "random") {
-      const choices = Object.keys(EFFECTS).filter(n => n !== lastEffect);
-      name = choices[Math.floor(Math.random() * choices.length)];
-    }
-    lastEffect = name;
-    if (name !== "none" && nxt.animate) {
-      nxt.animate(EFFECTS[name], { duration: 900, easing: "ease-in-out" });
-    }
   }
 
   // Loads the photo and reports its orientation. Browsers apply EXIF rotation.
@@ -208,34 +200,88 @@
     return null;
   }
 
+  // Replaces one photo of the current set. Returns null when the whole screen should change.
+  async function buildStep() {
+    const prev = history[history.length - 1];
+    if (!single || count < 2 || !prev || prev.length !== count) return null;
+    if (window.innerWidth <= window.innerHeight) return null;
+    if (!queue.length) refill();
+    const changes = prev.changes || 0;
+
+    // After a while, give horizontal photos their turn.
+    if (changes >= count * 2) {
+      for (let i = 0; i < queue.length; i++) {
+        if (await isPortrait(queue[i]) === false) return queue.splice(i, 1);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      if (prev.some(p => p.name === queue[i].name) || !await isPortrait(queue[i])) continue;
+      const slide = prev.slice();
+      slide[changes % count] = queue.splice(i, 1)[0];
+      slide.changes = changes + 1;
+      return slide;
+    }
+    return null;
+  }
+
   function updateStatus() {
     const names = (history[pos] || []).map(p => p.name).join(" + ");
     setStatus(`${names} • ${photos.length} photos • ${paused ? "paused" : seconds + "s"} • ${shuffle ? "shuffle" : "ordered"} • fit=${fit}`);
   }
 
+  async function makeLayer(p) {
+    const layer = document.createElement("div");
+    layer.className = "layer";
+    const img = document.createElement("img");
+    img.className = "photo";
+    img.alt = "";
+    img.src = p.url;
+    if (background === "blur") {
+      const back = img.cloneNode();
+      back.className = "backdrop";
+      layer.appendChild(back);
+    }
+    layer.appendChild(img);
+    await img.decode().catch(() => {});
+    return layer;
+  }
+
+  function pickEffect() {
+    let name = transition;
+    if (name === "random") {
+      const choices = Object.keys(EFFECTS).filter(n => n !== lastEffect);
+      name = choices[Math.floor(Math.random() * choices.length)];
+    }
+    lastEffect = name;
+    return EFFECTS[name];
+  }
+
   async function render(slide) {
-    const imgs = slide.map((p) => {
-      const img = document.createElement("img");
-      img.className = "photo";
-      img.alt = "";
-      img.src = p.url;
-      return img;
-    });
-    await Promise.all(imgs.map(img => img.decode().catch(() => {})));
-    const target = nextSlide();
-    target.textContent = "";
-    imgs.forEach((img) => {
-      const cell = document.createElement("div");
-      cell.className = "cell";
-      if (background === "blur") {
-        const back = img.cloneNode();
-        back.className = "backdrop";
-        cell.appendChild(back);
+    const changed = slide.map((p, i) => i).filter(i => !shown[i] || shown[i].url !== slide[i].url);
+    const oneOnly = single && slide.length > 1 && slide.length === shown.length && changed.length === 1;
+    const effect = pickEffect();
+
+    if (oneOnly) {
+      // Animate just the cell that changes; the others stay put.
+      const cell = currentSlide().children[changed[0]];
+      const layer = await makeLayer(slide[changed[0]]);
+      cell.appendChild(layer);
+      if (effect && layer.animate) layer.animate(effect, { duration: 900, easing: "ease-in-out" });
+      setTimeout(() => { while (cell.lastChild && cell.firstChild !== layer && layer.parentNode === cell) cell.removeChild(cell.firstChild); }, 950);
+    } else {
+      const layers = await Promise.all(slide.map(makeLayer));
+      const target = nextSlide();
+      target.textContent = "";
+      for (const layer of layers) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.appendChild(layer);
+        target.appendChild(cell);
       }
-      cell.appendChild(img);
-      target.appendChild(cell);
-    });
-    requestAnimationFrame(swapLayers);
+      swapLayers();
+      if (effect && target.animate) target.animate(effect, { duration: 900, easing: "ease-in-out" });
+    }
+    shown = slide;
     updateStatus();
   }
 
@@ -250,7 +296,7 @@
       } else if (pos < history.length - 1) {
         pos++;
       } else {
-        const slide = await buildSlide();
+        const slide = await buildStep() || await buildSlide();
         if (!slide) return;
         history.push(slide);
         markSeen(slide);
@@ -364,6 +410,7 @@
     count = clampInt(params.get("count"), cfg.count || 2, 1, 3);
     if (!truthy(params.get("pair"), true)) count = 1;
     transition = validTransition(params.get("transition") || cfg.transition);
+    single = truthy(params.get("single"), cfg.single ?? true);
     background = (params.get("bg") || cfg.background || "black").toLowerCase();
   }
 

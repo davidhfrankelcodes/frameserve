@@ -36,6 +36,16 @@ html, body {
   overflow: hidden;
 }
 
+.layer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  background: #000;
+}
+
 .photo,
 .backdrop {
   position: absolute;
