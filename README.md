@@ -1,217 +1,125 @@
 # Frameserve 📸
 
-**A digital photo frame… but served over the web.**
+**A digital photo frame served over the web.**
 
-Frameserve turns a folder of photos into a clean, full-screen slideshow you can open in any browser — TVs, tablets, old laptops, wall displays, kiosks, you name it.
+Frameserve turns a folder of photos into a full-screen slideshow you can open in any browser: TVs, tablets, old laptops, wall displays and kiosks. There are no galleries, uploads or databases. The photos folder is the source of truth.
 
-No galleries.  
-No uploads.  
-No clutter.
+This is a fork of [davidhfrankelcodes/frameserve](https://github.com/davidhfrankelcodes/frameserve).
 
-Just photos, one at a time, like a real digital photo frame.
+## What's changed in this fork
 
----
+- **Side-by-side vertical photos:** 2 or 3 across on landscape screens.
+- **One-at-a-time changes:** one vertical photo is replaced while the others stay, in a random position.
+- **Subfolders:** photos in all subfolders are included.
+- **Better shuffle:** photos already shown are remembered in the browser, even across reloads, to cut down on repeats.
+- **Random transitions:** fade, slides, zoom and wipe.
+- **Blurred background:** optional, instead of black.
+- **Ken Burns effect:** a slow zoom and pan on each photo.
+- **Click or tap to navigate:** right half for forward, left half for back.
+- **Server settings:** configure the slideshow with environment variables.
+- **Bug fix:** `order=name_asc` now sorts correctly.
 
-## What is Frameserve?
+The published `davidhfrankelcodes/frameserve` Docker image does **not** include these changes. You need to build this fork yourself.
 
-Frameserve is a small, self-hosted web app that:
-
-- Reads photos from a directory on your machine
-- Displays them **one-by-one** in a looping slideshow
-- Runs entirely inside a Docker container
-- Works great on “set it and forget it” devices
-
-Think of it as:
-
-> *“A cloud photo frame — except you own it.”*
-
----
-
-## What it deliberately does **not** do
-
-This is a design choice, not a limitation:
-
-- ❌ No gallery view
-- ❌ No thumbnails
-- ❌ No web uploads
-- ❌ No file management UI
-- ❌ No database
-
-The **photos folder is the source of truth**.  
-If you can add files to that folder, Frameserve will show them.
-
----
-
-## Quick start (the friendly version)
-
-### 1️⃣ Put your photos somewhere
-
-Create a folder called `photos` and drop images into it:
-
-```
-
-photos/
-vacation.jpg
-family.png
-dog.webp
-
-````
-
-Supported formats:
-- JPG / JPEG
-- PNG
-- WebP
-- GIF
-
----
-
-### 2️⃣ Run Frameserve with Docker
-
-Here’s the simplest `docker-compose.yaml`:
-
-```yaml
-services:
-  frameserve:
-    image: davidhfrankelcodes/frameserve:latest
-    restart: unless-stopped
-    ports:
-      - "8080:80"
-    volumes:
-      - ./photos:/photos:ro
-````
-
-Then run:
+## Quick start (Docker Compose)
 
 ```bash
-docker compose up -d
+git clone https://github.com/YOURNAME/frameserve.git
+cd frameserve
+mkdir -p photos          # add your pictures here; subfolders are fine
+docker compose up -d --build
 ```
 
----
+Open `http://<your-server>:8080/?token=YOURTOKEN` once on each device.
 
-### 3️⃣ Open it in a browser
-
-Go to:
-
-👉 **[http://localhost:8080/](http://localhost:8080/)**
-
-That’s it.
-Your slideshow should start immediately.
-
----
-
-## Using it like a real photo frame
-
-Frameserve is designed for devices that just sit there and show photos.
-
-### Keyboard shortcuts (optional)
-
-If you’re on a keyboard-enabled device:
-
-* **Space** — pause / resume
-* **← / →** — previous / next photo
-* **F** — fullscreen
-* **H** — toggle on-screen HUD
-
----
-
-## Customizing the slideshow (no settings screen needed)
-
-Everything is controlled via the URL.
-
-Example:
+**Set your own token.** The compose file's default is `change-me-to-your-password`. Put your own in a `.env` file next to `docker-compose.yaml`:
 
 ```
-http://localhost:8080/?seconds=15&shuffle=1&fit=cover
+AUTH_TOKEN=some-long-random-string
+HOST_PORT=8080
 ```
 
-### Common options
+## Unraid
 
-| Option                      | What it does                                 |
-| --------------------------- | -------------------------------------------- |
-| `seconds=15`                | Time each photo stays on screen              |
-| `shuffle=1`                 | Random photo order                           |
-| `fit=contain` / `fit=cover` | Letterbox vs full-bleed                      |
-| `hud=1`                     | Show on-screen status                        |
-| `refresh=60`                | How often to re-scan the photos folder       |
-| `awake=1`                   | Best-effort request to keep the screen awake |
-
-📌 Tip: Bookmark your favorite URL once and never touch it again.
-
----
-
-## Simple authentication (optional)
-
-Frameserve supports **long-lived, low-friction access control** — ideal for TVs and wall displays.
-
-### How it works
-
-1. Set a shared token via environment variable:
-
+1. In the Unraid terminal, download and build the image:
    ```bash
-   AUTH_TOKEN=some-long-random-string
+   mkdir -p /mnt/user/appdata/frameserve-src
+   cd /mnt/user/appdata/frameserve-src
+   wget -qO- https://github.com/YOURNAME/frameserve/archive/refs/heads/main.tar.gz | tar xz --strip-components=1
+   docker build -t frameserve-pairs .
    ```
+2. On the **Docker** tab, add or edit the container:
+   - **Repository:** `frameserve-pairs`
+   - **Port:** container `80` to host `8080`
+   - **Path:** container `/photos` to your picture share, read-only
+   - **Variables:** any settings from the table below, plus `AUTH_TOKEN` if you want a password
+3. Click **Apply**.
 
-2. On a new device, open once with:
+To update, repeat step 1, then apply the container again.
 
-   ```
-   http://your-server/?token=YOURTOKEN
-   ```
+## Settings
 
-3. Frameserve stores a **1-year cookie** and redirects you to a clean URL.
+| Variable | Values | Default | What it does |
+|---|---|---|---|
+| `IMAGES_PER_SLIDE` | `1`, `2`, `3` | `2` | Vertical photos side by side (`1` turns it off) |
+| `SLIDE_SECONDS` | `1` to `3600` | `10` | Delay between changes |
+| `SHUFFLE` | `true`, `false` | `true` | Random order, or newest first |
+| `ONE_AT_A_TIME` | `true`, `false` | `true` | Replace one vertical photo at a time |
+| `TRANSITION` | `random`, `fade`, `slide`, `slide-right`, `slide-up`, `zoom`, `wipe`, `none` | `random` | Animation between photos |
+| `BACKGROUND` | `black`, `blur` | `black` | What fills the space around photos |
+| `KEN_BURNS` | `true`, `false` | `true` | Slow zoom and pan |
+| `AUTH_TOKEN` | any string | none (Compose file sets one) | Shared password |
 
-After that, the device stays logged in until cookies are cleared.
+With one-at-a-time on, `SLIDE_SECONDS` is the time between single swaps. With 3 across and 10 seconds, each photo stays up about 30 seconds.
 
-No logins.
-No sessions to babysit.
-No user accounts.
+## Per-screen URL options
 
----
+These override the server settings for one device, for example `/?count=3&seconds=20&bg=blur`.
 
-## Why this exists (design philosophy)
+| Option | Values |
+|---|---|
+| `count` | `1`, `2`, `3` |
+| `seconds` | `1` to `3600` |
+| `shuffle`, `single`, `kenburns` | `1` or `0` |
+| `transition` | same values as `TRANSITION` |
+| `bg` | `black`, `blur` |
+| `fit` | `contain` (default), `cover` |
+| `order` | `mtime_desc` (default), `mtime_asc`, `name_asc`, `name_desc` |
+| `refresh` | seconds between folder re-scans (default `60`) |
+| `hud` | `1` shows the status overlay |
+| `awake` | `0` stops requesting that the screen stay on |
 
-Frameserve was built with a few strong opinions:
+## Controls
 
-* The filesystem is already a great UI
-* Digital photo frames shouldn’t need cloud accounts
-* TVs and tablets deserve simple software
-* Containers should be small, locked down, and boring
-* The best config screen is the browser’s address bar
+| Input | Action |
+|---|---|
+| Click or tap right half, or **→** | Forward |
+| Click or tap left half, or **←** | Back |
+| **Space** | Pause or resume |
+| **F** | Fullscreen |
+| **H** | Show or hide the status overlay |
 
-It’s intentionally minimal — but carefully thought through.
+## Photos
 
----
+- Formats: JPG, PNG, WebP and GIF. HEIC is not supported.
+- Hidden files and folders, and Synology `@eaDir` folders, are skipped.
+- Symlinked folders are not followed.
+- Side-by-side needs vertical photos on a landscape screen. Horizontal photos show on their own.
+- A vertical photo may be reused to fill an empty spot.
 
-## Endpoints (for the curious)
+## Troubleshooting
 
-You don’t need these, but they exist:
+- **Settings have no effect:** open `/api/config`. A `404` means an old image is still running, so rebuild and recreate the container.
+- **No pictures:** add `?hud=1` to see the status message, and check the container logs.
+- **Choppy animation on older devices:** set `KEN_BURNS=false` or `BACKGROUND=black`.
 
-* `/` — slideshow
-* `/info` — usage help
-* `/api/photos` — JSON list of images
-* `/photos/<filename>` — serves image bytes
-* `/healthz` — health check (no auth)
+## Endpoints
 
----
-
-## Perfect use cases
-
-* Wall-mounted tablet
-* TV browser app
-* Old laptop on a shelf
-* Photo display at an event
-* Office lobby screen
-* Self-hosted “family frame”
-
----
-
-## License & status
-
-This project is intentionally small, stable, and done-on-purpose.
-
-If you want to extend it — great.
-If you want to fork it — even better.
-
----
-
-**Frameserve**
-*A digital photo frame that respects your time, your files, and your attention.*
+| Path | Purpose |
+|---|---|
+| `/` | Slideshow |
+| `/info` | Usage help |
+| `/api/photos` | List of photos |
+| `/api/config` | Current server settings |
+| `/photos/<path>` | Image files |
+| `/healthz` | Health check (no password) |
