@@ -13,43 +13,41 @@ html, body {
   background: #000;
 }
 
-.layer {
+.slide {
   position: absolute;
-  inset: 0;
-}
-
-.photo {
-  width: 100%;
-  height: 100%;
-  object-fit: contain; /* default “frame-like” behavior */
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 8px;
   background: #000;
   opacity: 0;
   transition: opacity 900ms ease-in-out;
 }
 
-.photo.visible {
-  opacity: 1;
+.photo {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  object-fit: contain;
 }
 
-/* transition=none: instant switch, no animation */
-.trans-none .photo {
-  transition: none;
-}
+.fit-cover .photo { object-fit: cover; }
 
-/* transition=slide: slide in from right, exit to left */
-.trans-slide .photo {
+.slide.visible { opacity: 1; }
+
+.trans-none .slide { transition: none; }
+
+.trans-slide .slide {
   opacity: 1;
   transform: translateX(100%);
   transition: transform 900ms ease-in-out;
 }
 
-.trans-slide .photo.visible {
-  transform: translateX(0%);
-}
+.trans-slide .slide.visible { transform: translateX(0%); }
 
-.trans-slide .photo.exiting {
-  transform: translateX(-100%);
-}
+.trans-slide .slide.exiting { transform: translateX(-100%); }
 
 .hud {
   position: absolute;

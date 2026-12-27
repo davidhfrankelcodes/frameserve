@@ -1,6 +1,6 @@
 (() => {
-  const imgA = document.getElementById("imgA");
-  const imgB = document.getElementById("imgB");
+  const slideA = document.getElementById("slideA");
+  const slideB = document.getElementById("slideB");
   const hud = document.getElementById("hud");
   const statusEl = document.getElementById("status");
 
@@ -13,7 +13,9 @@
   //  - refresh=60 (seconds to re-fetch list)
   //  - awake=1 (request Screen Wake Lock; default on)
   //  - transition=fade|none|slide (default: fade)
+  //  - pair=1 (show two vertical photos side by side; default on)
   const params = new URLSearchParams(location.search);
+  const pair = truthy(params.get("pair"), true);
 
   const seconds = clampInt(params.get("seconds"), 10, 1, 3600);
   const shuffle = truthy(params.get("shuffle"), true);
@@ -24,17 +26,19 @@
   const keepAwake = truthy(params.get("awake"), true);
   const transition = validTransition(params.get("transition"));
 
-  imgA.style.objectFit = (fit === "cover") ? "cover" : "contain";
-  imgB.style.objectFit = (fit === "cover") ? "cover" : "contain";
-
   const stage = document.getElementById("stage");
   stage.classList.add("trans-" + transition);
+  if (fit === "cover") stage.classList.add("fit-cover");
 
   if (!showHud) hud.classList.add("hidden");
   else hud.classList.remove("hidden");
 
   let photos = [];
-  let idx = 0;
+  let queue = [];     // photos still to show in this cycle
+  let history = [];   // slides already shown (1 or 2 photos each)
+  let pos = -1;       // current position in history
+  let busy = false;
+  const portraitCache = new Map(); // url -> true | false | null (unloadable)
   let paused = false;
   let active = "A";
   let timer = null;
@@ -103,89 +107,137 @@
     return allowed.includes(s) ? s : "fade";
   }
 
-  function pickStartIndex() {
-    if (!photos.length) return 0;
-    return shuffle ? Math.floor(Math.random() * photos.length) : 0;
-  }
-
-  function nextIndex() {
-    if (!photos.length) return 0;
-    if (shuffle) return Math.floor(Math.random() * photos.length);
-    return (idx + 1) % photos.length;
-  }
-
-  function prevIndex() {
-    if (!photos.length) return 0;
-    if (shuffle) return Math.floor(Math.random() * photos.length);
-    return (idx - 1 + photos.length) % photos.length;
-  }
-
-  function currentImg() {
-    return active === "A" ? imgA : imgB;
-  }
-  function nextImg() {
-    return active === "A" ? imgB : imgA;
-  }
+  const currentSlide = () => (active === "A" ? slideA : slideB);
+  const nextSlide = () => (active === "A" ? slideB : slideA);
 
   function swapLayers() {
-    const cur = currentImg();
-    const nxt = nextImg();
+    const cur = currentSlide();
+    const nxt = nextSlide();
+    nxt.classList.remove("exiting");
     if (transition === "slide") {
       cur.classList.add("exiting");
-      cur.classList.remove("visible");
-      nxt.classList.add("visible");
-      // Remove exiting class after the CSS transition finishes
       setTimeout(() => cur.classList.remove("exiting"), 950);
-    } else {
-      cur.classList.remove("visible");
-      nxt.classList.add("visible");
     }
+    cur.classList.remove("visible");
+    nxt.classList.add("visible");
     active = (active === "A") ? "B" : "A";
   }
 
-  function preload(url) {
+  // Loads the photo and reports its orientation. Browsers apply EXIF rotation.
+  function isPortrait(photo) {
+    if (portraitCache.has(photo.url)) return Promise.resolve(portraitCache.get(photo.url));
     return new Promise((resolve) => {
       const i = new Image();
-      i.onload = () => resolve(true);
-      i.onerror = () => resolve(false);
-      i.src = url;
+      const done = (v) => { portraitCache.set(photo.url, v); resolve(v); };
+      i.onload = () => done(i.naturalHeight > i.naturalWidth);
+      i.onerror = () => resolve(null);
+      i.src = photo.url;
     });
   }
 
-  async function showAt(i, immediate = false) {
-    if (!photos.length) return;
+  // Names shown in the current cycle, oldest first. Saved so reloads don't restart it.
+  const SEEN_KEY = "frameserve.seen";
+  let seen = new Set();
+  try { seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY)) || []); } catch {}
 
-    idx = i;
-    const url = photos[idx].url || photos[idx];
+  function markSeen(slide) {
+    for (const p of slide) { seen.delete(p.name); seen.add(p.name); }
+    queue = queue.filter(p => !slide.some(s => s.name === p.name));
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen])); } catch {}
+  }
 
-    setStatus(`${idx + 1}/${photos.length} • ${paused ? "paused" : seconds + "s"} • ${shuffle ? "shuffle" : "ordered"} • fit=${fit}`);
-
-    const nxt = nextImg();
-    // preload first to minimize blank flashes
-    await preload(url);
-
-    nxt.src = url;
-
-    if (immediate) {
-      // Make next visible instantly without animation
-      imgA.classList.remove("visible");
-      imgB.classList.remove("visible");
-      nxt.classList.add("visible");
-      active = (nxt === imgA) ? "A" : "B";
-      return;
+  function refill() {
+    queue = photos.slice();
+    if (shuffle) {
+      queue = photos.filter(p => !seen.has(p.name));
+      if (!queue.length) { // everything has been shown: start a new cycle
+        const last = new Set((history[history.length - 1] || []).map(p => p.name));
+        seen.clear();
+        queue = photos.filter(p => photos.length <= 2 || !last.has(p.name));
+      }
     }
+    if (!shuffle) return;
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+  }
 
-    // Crossfade
-    requestAnimationFrame(() => {
-      swapLayers();
+  // Takes the next photo, plus a partner if both are vertical.
+  async function buildSlide() {
+    for (let tries = 0; tries <= photos.length; tries++) {
+      if (!queue.length) refill();
+      const first = queue.shift();
+      if (!first) return null;
+      const portrait = await isPortrait(first);
+      if (portrait === null) continue; // broken file: skip
+      if (!pair || !portrait || window.innerWidth <= window.innerHeight) return [first];
+
+      // Find a partner among photos not yet shown in this cycle.
+      for (let i = 0; i < queue.length; i++) {
+        if (await isPortrait(queue[i])) return [first, queue.splice(i, 1)[0]];
+      }
+      // None left: reuse the one shown longest ago.
+      const byName = new Map(photos.map(p => [p.name, p]));
+      for (const name of [...seen]) {
+        const p = byName.get(name);
+        if (p && p.name !== first.name && await isPortrait(p)) return [first, p];
+      }
+      return [first];
+    }
+    return null;
+  }
+
+  function updateStatus() {
+    const names = (history[pos] || []).map(p => p.name).join(" + ");
+    setStatus(`${names} • ${photos.length} photos • ${paused ? "paused" : seconds + "s"} • ${shuffle ? "shuffle" : "ordered"} • fit=${fit}`);
+  }
+
+  async function render(slide) {
+    const imgs = slide.map((p) => {
+      const img = document.createElement("img");
+      img.className = "photo";
+      img.alt = "";
+      img.src = p.url;
+      return img;
     });
+    await Promise.all(imgs.map(img => img.decode().catch(() => {})));
+    const target = nextSlide();
+    target.textContent = "";
+    imgs.forEach(img => target.appendChild(img));
+    requestAnimationFrame(swapLayers);
+    updateStatus();
+  }
+
+  // step: +1 for next, -1 for previous
+  async function show(step) {
+    if (busy || !photos.length) return;
+    busy = true;
+    try {
+      if (step < 0) {
+        if (pos <= 0) return;
+        pos--;
+      } else if (pos < history.length - 1) {
+        pos++;
+      } else {
+        const slide = await buildSlide();
+        if (!slide) return;
+        history.push(slide);
+        markSeen(slide);
+        if (history.length > 100) history.shift();
+        pos = history.length - 1;
+      }
+      await render(history[pos]);
+    } finally {
+      busy = false;
+    }
   }
 
   function startTimer() {
     stopTimer();
     timer = setInterval(() => {
       if (paused) return;
-      showAt(nextIndex());
+      show(1);
     }, seconds * 1000);
   }
 
@@ -210,26 +262,24 @@
     lastListHash = signature;
   }
 
-  async function refreshListPeriodically() {
+  function refreshListPeriodically() {
     setInterval(async () => {
       try {
-        const url = new URL("/api/photos", location.origin);
-        url.searchParams.set("order", order);
-        const res = await fetch(url.toString(), { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const list = data.photos || [];
-        const signature = JSON.stringify(list.map(p => [p.name, p.mtime]));
+        const before = new Set(photos.map(p => p.url));
+        const oldHash = lastListHash;
+        await fetchPhotos();
+        if (lastListHash === oldHash) return;
 
-        if (signature !== lastListHash) {
-          photos = list;
-          lastListHash = signature;
-
-          // If current index is out of range after deletions, clamp.
-          if (idx >= photos.length) idx = 0;
-          // Continue slideshow seamlessly; show current immediately.
-          await showAt(idx, true);
+        const now = new Set(photos.map(p => p.url));
+        const added = photos.filter(p => !before.has(p.url));
+        queue = queue.filter(p => now.has(p.url));
+        if (shuffle) {
+          for (const p of added) queue.splice(Math.floor(Math.random() * (queue.length + 1)), 0, p);
+        } else {
+          queue.unshift(...added);
         }
+        history = history.filter(s => s.every(p => now.has(p.url)));
+        pos = history.length - 1;
       } catch {
         // ignore
       }
@@ -241,17 +291,17 @@
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         paused = !paused;
-        setStatus(`${idx + 1}/${photos.length} • ${paused ? "paused" : seconds + "s"} • ${shuffle ? "shuffle" : "ordered"} • fit=${fit}`);
+        updateStatus();
         return;
       }
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        await showAt(nextIndex());
+        await show(1);
         return;
       }
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        await showAt(prevIndex());
+        await show(-1);
         return;
       }
       if (e.key.toLowerCase() === "f") {
@@ -284,13 +334,10 @@
 
       if (!photos.length) {
         setStatus("No photos found in /photos (mount your directory).");
-        // Keep HUD visible so user sees message
         hud.classList.remove("hidden");
-        return;
+      } else {
+        await show(1);
       }
-
-      idx = pickStartIndex();
-      await showAt(idx, true);
 
       startTimer();
       refreshListPeriodically();

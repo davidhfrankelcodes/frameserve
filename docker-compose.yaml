@@ -1,7 +1,7 @@
 services:
   frameserve:
     build: .
-    image: davidhfrankelcodes/frameserve:${IMAGE_TAG:-latest}
+    image: frameserve-pairs
     container_name: ${CONTAINER_NAME:-frameserve}
     ports:
       - "${HOST_PORT:-8080}:80"
