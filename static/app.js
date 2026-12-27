@@ -25,6 +25,8 @@
   // Defaults come from the server (/api/config); URL params override them.
   const COUNT_KEY = "frameserve.count";
   const ROWS_KEY = "frameserve.rows";
+  const TIME_KEYS = { seconds: "frameserve.seconds", duration: "frameserve.duration" };
+  const timeInputs = [...document.getElementById("menu").querySelectorAll("input[data-key]")];
   const stage = document.getElementById("stage");
   const menu = document.getElementById("menu");
   const menuButton = document.getElementById("menuButton");
@@ -45,13 +47,13 @@
     const cfg = serverConfig;
     const pick = (name, key) => params.get(name) ?? cfg[key || name];
     const bool = (name, def) => truthy(params.get(name), cfg[name] ?? def);
-    const every = parseFloat(pick("seconds"));
-    seconds = Number.isFinite(every) ? Math.max(0.05, Math.min(3600, every)) : 10;
+    const every = parseFloat(params.get("seconds") ?? deviceValue(TIME_KEYS.seconds) ?? cfg.seconds);
+    seconds = Number.isFinite(every) ? Math.max(0.07, Math.min(3600, every)) : 10;
     count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 15);
     rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 5);
     if (!truthy(params.get("pair"), true)) count = rows = 1;
     total = count * rows;
-    const wanted = parseFloat(pick("duration"));
+    const wanted = parseFloat(params.get("duration") ?? deviceValue(TIME_KEYS.duration) ?? cfg.duration);
     // Never longer than the time between changes.
     durationMs = Math.min(Number.isFinite(wanted) ? Math.max(0, Math.min(10, wanted)) : 0.9, seconds * 0.9) * 1000;
     shuffle = bool("shuffle", true);
@@ -65,6 +67,11 @@
     showHud = bool("hud", false);
     keepAwake = bool("awake", true);
     wantFullscreen = bool("fullscreen", true);
+
+    // Show the chosen values; the transition may be capped by the change time.
+    for (const input of timeInputs) {
+      input.value = input.dataset.key === "seconds" ? seconds : (Number.isFinite(wanted) ? wanted : 0.9);
+    }
 
     stage.classList.toggle("fit-cover", fit === "cover");
     hud.classList.toggle("hidden", !showHud);
@@ -492,6 +499,7 @@
 
   function bindKeys() {
     window.addEventListener("keydown", async (e) => {
+      if (e.target.tagName === "INPUT") return; // typing in the menu
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         paused = !paused;
@@ -587,6 +595,7 @@
         else {
           localStorage.removeItem(COUNT_KEY);
           localStorage.removeItem(ROWS_KEY);
+          Object.values(TIME_KEYS).forEach(k => localStorage.removeItem(k));
         }
       } catch {
         // storage blocked: the choice cannot be remembered
@@ -594,10 +603,28 @@
       params.delete("count");
       params.delete("rows");
       params.delete("pair");
+      if (across === "") { params.delete("seconds"); params.delete("duration"); }
       menu.classList.add("hidden");
       await restart();
     });
+    menu.addEventListener("change", async (e) => {
+      const input = e.target;
+      const key = input.dataset.key;
+      if (!key) return;
+      const value = parseFloat(input.value);
+      if (Number.isFinite(value)) {
+        const clamped = Math.max(Number(input.min), Math.min(Number(input.max), value));
+        try {
+          localStorage.setItem(TIME_KEYS[key], String(clamped));
+        } catch {
+          // storage blocked: the choice cannot be remembered
+        }
+        params.delete(key);
+      }
+      await restart();
+    });
     window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
       if (e.key.toLowerCase() === "m") menu.classList.toggle("hidden");
       if (e.key === "Escape") menu.classList.add("hidden");
     });

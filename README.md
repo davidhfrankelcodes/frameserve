@@ -63,7 +63,7 @@ To update, repeat step 1, then apply the container again.
 
 Open `/admin`, or tap or move the mouse to show the **☰** button and choose **All settings**. Saved changes reach every screen within a few seconds.
 
-The **☰** menu (or the **M** key) also sets 1 to 15 photos across and 1 to 5 rows for that screen only. **Use default** goes back to the server setting. URL options override both.
+The **☰** menu (or the **M** key) also sets 1 to 15 photos across and 1 to 5 rows for that screen only, along with seconds between changes and transition time. **Use default** goes back to the server settings. URL options override both.
 
 Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
 
@@ -83,7 +83,7 @@ These override the server settings for one device, for example `/?count=3&second
 | `count` (across) | `1` to `15` |
 | `rows` | `1` to `5` |
 | `duration` | transition seconds, `0` to `10` |
-| `seconds` | `0.05` to `3600` |
+| `seconds` | `0.07` to `3600` |
 | `shuffle`, `single` | `1` or `0` |
 | `kenburns` | same values as `KEN_BURNS` |
 | `transition` | same values as `TRANSITION` |

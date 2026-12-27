@@ -152,3 +152,15 @@ html, body {
 
 /* Keep the taller menu usable on small screens. */
 .menu { max-height: calc(100% - 100px); overflow-y: auto; }
+
+.menu label { display: flex; flex-direction: column; gap: 4px; }
+
+.menu input {
+  font: inherit;
+  height: 40px;
+  padding: 0 8px;
+  color: #fff;
+  background: #111;
+  border: 1px solid #666;
+  border-radius: 8px;
+}
