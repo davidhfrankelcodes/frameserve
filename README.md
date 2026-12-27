@@ -99,6 +99,15 @@ These override the server settings for one device, for example `/?count=3&second
 | **F** | Fullscreen |
 | **H** | Show or hide the status overlay |
 
+## Phones and tablets
+
+- **Tap once** after the page loads. This goes fullscreen and keeps the screen on. Later taps move forward or back.
+- If you leave fullscreen or reload the page, tap once again.
+- Over plain HTTP, the screen is kept on by a silent video. Over HTTPS, the browser's Wake Lock feature is also used, which is more reliable.
+- With HTTPS you can also choose **Add to Home screen** in Chrome on Android to open it fullscreen without tapping for fullscreen.
+- Battery saver can override keep-awake. Keep a wall-mounted device plugged in.
+- `?fullscreen=0` turns off fullscreen and `?awake=0` turns off keep-awake.
+
 ## Photos
 
 - Formats: JPG, PNG, WebP and GIF. HEIC is not supported.

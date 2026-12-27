@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 
   <title>Frameserve</title>
 
@@ -13,7 +13,11 @@
   <!-- Optional: nicer tab color on supported browsers -->
   <meta name="theme-color" content="#000000" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="manifest" href="/static/manifest.json" crossorigin="use-credentials" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <div id="stage" class="stage">
@@ -29,6 +33,11 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=8"></script>
+  <video id="awakeVideo" class="awake-video" loop playsinline preload="none">
+    <source src="/static/awake.webm" type="video/webm" />
+    <source src="/static/awake.mp4" type="video/mp4" />
+  </video>
+
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>

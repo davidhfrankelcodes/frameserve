@@ -97,3 +97,16 @@ html, body {
   opacity: 0.85;
   font-size: 12px;
 }
+
+/* Keeps phones awake over plain HTTP. Full size so the browser counts it as on screen. */
+.awake-video {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.01;
+  pointer-events: none;
+  z-index: 3;
+}
