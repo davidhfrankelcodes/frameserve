@@ -1,0 +1,369 @@
+(() => {
+  const slideA = document.getElementById("slideA");
+  const slideB = document.getElementById("slideB");
+  const hud = document.getElementById("hud");
+  const statusEl = document.getElementById("status");
+
+  // Query params (client-side only):
+  //  - seconds=10
+  //  - shuffle=1
+  //  - fit=contain|cover
+  //  - hud=1
+  //  - order=mtime_desc|mtime_asc|name_asc|name_desc
+  //  - refresh=60 (seconds to re-fetch list)
+  //  - awake=1 (request Screen Wake Lock; default on)
+  //  - transition=fade|none|slide (default: fade)
+  //  - pair=1 (show two vertical photos side by side; default on)
+  const params = new URLSearchParams(location.search);
+
+  // Defaults come from the server (/api/config); URL params override them.
+  let seconds = 10;
+  let shuffle = true;
+  let count = 2;
+  const fit = (params.get("fit") || "contain").toLowerCase();
+  const showHud = truthy(params.get("hud"), false);
+  const order = (params.get("order") || "mtime_desc");
+  const refreshSeconds = clampInt(params.get("refresh"), 60, 5, 3600);
+  const keepAwake = truthy(params.get("awake"), true);
+  const transition = validTransition(params.get("transition"));
+
+  const stage = document.getElementById("stage");
+  stage.classList.add("trans-" + transition);
+  if (fit === "cover") stage.classList.add("fit-cover");
+
+  if (!showHud) hud.classList.add("hidden");
+  else hud.classList.remove("hidden");
+
+  let photos = [];
+  let queue = [];     // photos still to show in this cycle
+  let history = [];   // slides already shown (1 or 2 photos each)
+  let pos = -1;       // current position in history
+  let busy = false;
+  const portraitCache = new Map(); // url -> true | false | null (unloadable)
+  let paused = false;
+  let active = "A";
+  let timer = null;
+  let lastListHash = "";
+
+  // ---- Wake Lock (best-effort; OS/browser may still dim/sleep) ----
+  let wakeLock = null;
+
+  async function requestWakeLock() {
+    if (!keepAwake) return;
+    if (!("wakeLock" in navigator)) {
+      console.debug("Wake Lock API not supported");
+      return;
+    }
+
+    // If we already have one, don't spam requests
+    if (wakeLock) return;
+
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      console.debug("Wake lock acquired");
+
+      wakeLock.addEventListener("release", () => {
+        console.debug("Wake lock released");
+        wakeLock = null;
+      });
+    } catch (err) {
+      console.warn("Wake lock request failed:", err);
+      wakeLock = null;
+    }
+  }
+
+  // Browsers commonly release wake locks when the tab loses visibility.
+  document.addEventListener("visibilitychange", () => {
+    if (!keepAwake) return;
+
+    if (document.visibilityState === "visible") {
+      requestWakeLock();
+    } else {
+      // We don't need to do anything here; release events will fire if it releases.
+      // But we clear our reference to avoid thinking it's still held.
+      wakeLock = null;
+    }
+  });
+  // ---------------------------------------------------------------
+
+  function setStatus(msg) {
+    statusEl.textContent = msg;
+  }
+
+  function clampInt(v, def, min, max) {
+    const n = parseInt(v, 10);
+    if (Number.isNaN(n)) return def;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function truthy(v, def) {
+    if (v === null || v === undefined) return def;
+    const s = String(v).toLowerCase().trim();
+    return (s === "1" || s === "true" || s === "yes" || s === "on");
+  }
+
+  function validTransition(v) {
+    const allowed = ["fade", "none", "slide"];
+    const s = (v || "").toLowerCase().trim();
+    return allowed.includes(s) ? s : "fade";
+  }
+
+  const currentSlide = () => (active === "A" ? slideA : slideB);
+  const nextSlide = () => (active === "A" ? slideB : slideA);
+
+  function swapLayers() {
+    const cur = currentSlide();
+    const nxt = nextSlide();
+    nxt.classList.remove("exiting");
+    if (transition === "slide") {
+      cur.classList.add("exiting");
+      setTimeout(() => cur.classList.remove("exiting"), 950);
+    }
+    cur.classList.remove("visible");
+    nxt.classList.add("visible");
+    active = (active === "A") ? "B" : "A";
+  }
+
+  // Loads the photo and reports its orientation. Browsers apply EXIF rotation.
+  function isPortrait(photo) {
+    if (portraitCache.has(photo.url)) return Promise.resolve(portraitCache.get(photo.url));
+    return new Promise((resolve) => {
+      const i = new Image();
+      const done = (v) => { portraitCache.set(photo.url, v); resolve(v); };
+      i.onload = () => done(i.naturalHeight > i.naturalWidth);
+      i.onerror = () => resolve(null);
+      i.src = photo.url;
+    });
+  }
+
+  // Names shown in the current cycle, oldest first. Saved so reloads don't restart it.
+  const SEEN_KEY = "frameserve.seen";
+  let seen = new Set();
+  try { seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY)) || []); } catch {}
+
+  function markSeen(slide) {
+    for (const p of slide) { seen.delete(p.name); seen.add(p.name); }
+    queue = queue.filter(p => !slide.some(s => s.name === p.name));
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen])); } catch {}
+  }
+
+  function refill() {
+    queue = photos.slice();
+    if (shuffle) {
+      queue = photos.filter(p => !seen.has(p.name));
+      if (!queue.length) { // everything has been shown: start a new cycle
+        const last = new Set((history[history.length - 1] || []).map(p => p.name));
+        seen.clear();
+        queue = photos.filter(p => photos.length <= 2 || !last.has(p.name));
+      }
+    }
+    if (!shuffle) return;
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+  }
+
+  // Takes the next photo, plus a partner if both are vertical.
+  async function buildSlide() {
+    for (let tries = 0; tries <= photos.length; tries++) {
+      if (!queue.length) refill();
+      const first = queue.shift();
+      if (!first) return null;
+      const portrait = await isPortrait(first);
+      if (portrait === null) continue; // broken file: skip
+      const slide = [first];
+      if (!portrait || window.innerWidth <= window.innerHeight) return slide;
+
+      // Fill the slide with photos not yet shown in this cycle.
+      for (let i = 0; i < queue.length && slide.length < count; i++) {
+        if (await isPortrait(queue[i])) { slide.push(queue.splice(i, 1)[0]); i--; }
+      }
+      // Not enough left: reuse the ones shown longest ago.
+      const byName = new Map(photos.map(p => [p.name, p]));
+      for (const name of [...seen]) {
+        if (slide.length >= count) break;
+        const p = byName.get(name);
+        if (p && !slide.some(x => x.name === name) && await isPortrait(p)) slide.push(p);
+      }
+      return slide;
+    }
+    return null;
+  }
+
+  function updateStatus() {
+    const names = (history[pos] || []).map(p => p.name).join(" + ");
+    setStatus(`${names} • ${photos.length} photos • ${paused ? "paused" : seconds + "s"} • ${shuffle ? "shuffle" : "ordered"} • fit=${fit}`);
+  }
+
+  async function render(slide) {
+    const imgs = slide.map((p) => {
+      const img = document.createElement("img");
+      img.className = "photo";
+      img.alt = "";
+      img.src = p.url;
+      return img;
+    });
+    await Promise.all(imgs.map(img => img.decode().catch(() => {})));
+    const target = nextSlide();
+    target.textContent = "";
+    imgs.forEach(img => target.appendChild(img));
+    requestAnimationFrame(swapLayers);
+    updateStatus();
+  }
+
+  // step: +1 for next, -1 for previous
+  async function show(step) {
+    if (busy || !photos.length) return;
+    busy = true;
+    try {
+      if (step < 0) {
+        if (pos <= 0) return;
+        pos--;
+      } else if (pos < history.length - 1) {
+        pos++;
+      } else {
+        const slide = await buildSlide();
+        if (!slide) return;
+        history.push(slide);
+        markSeen(slide);
+        if (history.length > 100) history.shift();
+        pos = history.length - 1;
+      }
+      await render(history[pos]);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function startTimer() {
+    stopTimer();
+    timer = setInterval(() => {
+      if (paused) return;
+      show(1);
+    }, seconds * 1000);
+  }
+
+  function stopTimer() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  async function fetchPhotos() {
+    const url = new URL("/api/photos", location.origin);
+    url.searchParams.set("order", order);
+
+    const res = await fetch(url.toString(), { cache: "no-store" });
+    if (!res.ok) throw new Error(`api returned ${res.status}`);
+    const data = await res.json();
+    const list = data.photos || [];
+
+    // Create a simple hash signature to detect changes
+    const signature = JSON.stringify(list.map(p => [p.name, p.mtime]));
+
+    photos = list;
+    lastListHash = signature;
+  }
+
+  function refreshListPeriodically() {
+    setInterval(async () => {
+      try {
+        const before = new Set(photos.map(p => p.url));
+        const oldHash = lastListHash;
+        await fetchPhotos();
+        if (lastListHash === oldHash) return;
+
+        const now = new Set(photos.map(p => p.url));
+        const added = photos.filter(p => !before.has(p.url));
+        queue = queue.filter(p => now.has(p.url));
+        if (shuffle) {
+          for (const p of added) queue.splice(Math.floor(Math.random() * (queue.length + 1)), 0, p);
+        } else {
+          queue.unshift(...added);
+        }
+        history = history.filter(s => s.every(p => now.has(p.url)));
+        pos = history.length - 1;
+      } catch {
+        // ignore
+      }
+    }, refreshSeconds * 1000);
+  }
+
+  function bindKeys() {
+    window.addEventListener("keydown", async (e) => {
+      if (e.key === " " || e.code === "Space") {
+        e.preventDefault();
+        paused = !paused;
+        updateStatus();
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        await show(1);
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        await show(-1);
+        return;
+      }
+      if (e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+        return;
+      }
+      if (e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        hud.classList.toggle("hidden");
+        return;
+      }
+    });
+  }
+
+  async function loadConfig() {
+    let cfg = {};
+    try {
+      const res = await fetch("/api/config", { cache: "no-store" });
+      if (res.ok) cfg = await res.json();
+    } catch {
+      // keep built-in defaults
+    }
+    seconds = clampInt(params.get("seconds"), cfg.seconds || 10, 1, 3600);
+    shuffle = truthy(params.get("shuffle"), cfg.shuffle ?? true);
+    count = clampInt(params.get("count"), cfg.count || 2, 1, 3);
+    if (!truthy(params.get("pair"), true)) count = 1;
+  }
+
+  async function boot() {
+    await loadConfig();
+    bindKeys();
+
+    // Best-effort attempt to keep screen awake while visible.
+    // Note: Some platforms require user interaction or may ignore due to power settings.
+    requestWakeLock();
+
+    try {
+      setStatus("Loading photos…");
+      await fetchPhotos();
+
+      if (!photos.length) {
+        setStatus("No photos found in /photos (mount your directory).");
+        hud.classList.remove("hidden");
+      } else {
+        await show(1);
+      }
+
+      startTimer();
+      refreshListPeriodically();
+    } catch (err) {
+      setStatus(`Error: ${err.message}`);
+      hud.classList.remove("hidden");
+    }
+  }
+
+  boot();
+})();
