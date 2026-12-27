@@ -8,7 +8,8 @@ This is a fork of [davidhfrankelcodes/frameserve](https://github.com/davidhfrank
 
 ## What's changed in this fork
 
-- **Side-by-side vertical photos:** 2 to 4 across on landscape screens.
+- **Photo grids:** up to 6 across and 3 high.
+- **Transition time:** adjustable from 0 to 10 seconds.
 - **One-at-a-time changes:** one vertical photo is replaced while the others stay, in a random position.
 - **Subfolders:** photos in all subfolders are included.
 - **Better shuffle:** photos already shown are remembered in the browser, even across reloads, to cut down on repeats.
@@ -62,7 +63,7 @@ To update, repeat step 1, then apply the container again.
 
 Open `/admin`, or tap or move the mouse to show the **☰** button and choose **All settings**. Saved changes reach every screen within a few seconds.
 
-The **☰** menu (or the **M** key) also sets 1 to 4 photos side by side for that screen only. **Use default** goes back to the server setting. URL options override both.
+The **☰** menu (or the **M** key) also sets 1 to 6 photos across and 1 to 3 rows for that screen only. **Use default** goes back to the server setting. URL options override both.
 
 Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
 
@@ -79,7 +80,9 @@ These override the server settings for one device, for example `/?count=3&second
 
 | Option | Values |
 |---|---|
-| `count` | `1`, `2`, `3`, `4` |
+| `count` (across) | `1` to `6` |
+| `rows` | `1`, `2`, `3` |
+| `duration` | transition seconds, `0` to `10` |
 | `seconds` | `1` to `3600` |
 | `shuffle`, `single` | `1` or `0` |
 | `kenburns` | same values as `KEN_BURNS` |
@@ -119,7 +122,9 @@ Point the proxy at `http://<your-server>:8080` and have it send the `X-Forwarded
 - Formats: JPG, PNG, WebP and GIF. HEIC is not supported.
 - Hidden files and folders, and Synology `@eaDir` folders, are skipped.
 - Symlinked folders are not followed.
-- Side-by-side needs vertical photos on a landscape screen. Horizontal photos show on their own.
+- With 1 row, only vertical photos sit side by side, on landscape screens. Horizontal photos show on their own.
+- With 2 or 3 rows, all photos fill the grid. Set photo fit to **Fill the space** to remove gaps (this crops).
+- A transition is never longer than 90% of the time between changes.
 - A vertical photo may be reused to fill an empty spot.
 
 ## Troubleshooting
@@ -127,7 +132,7 @@ Point the proxy at `http://<your-server>:8080` and have it send the `X-Forwarded
 - **Settings will not save:** `/config` must be writable by user `65532`.
 - **Settings have no effect:** check for URL options or a menu choice on that screen.
 - **No pictures:** add `?hud=1` to see the status message, and check the container logs.
-- **Choppy animation on older devices:** turn off Ken Burns or blur.
+- **Choppy animation on older devices:** use a smaller grid, or turn off Ken Burns or blur.
 
 ## Endpoints
 

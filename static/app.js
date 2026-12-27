@@ -6,7 +6,7 @@
 
   // Settings come from /api/config (edited on /admin). The on-screen menu
   // overrides the photo count for this device, and URL options override both:
-  // count, seconds, shuffle, single, order, transition, bg, kenburns, fit,
+  // count, rows, duration, seconds, shuffle, single, order, transition, bg, kenburns, fit,
   // refresh, hud, awake, fullscreen.
 
   // Each effect animates the incoming slide over the outgoing one.
@@ -24,10 +24,12 @@
 
   // Defaults come from the server (/api/config); URL params override them.
   const COUNT_KEY = "frameserve.count";
+  const ROWS_KEY = "frameserve.rows";
   const stage = document.getElementById("stage");
   const menu = document.getElementById("menu");
   const menuButton = document.getElementById("menuButton");
 
+  let rows, total, durationMs;
   let seconds, shuffle, count, single, kenBurns, transition, background;
   let fit, order, refreshSeconds, showHud, keepAwake, wantFullscreen;
   let serverConfig = {};
@@ -35,8 +37,8 @@
   let refreshTimer = null;
   let shown = [];      // photos currently on screen
 
-  function deviceCount() {
-    try { return localStorage.getItem(COUNT_KEY); } catch { return null; }
+  function deviceValue(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
   }
 
   function applyConfig() {
@@ -44,8 +46,13 @@
     const pick = (name, key) => params.get(name) ?? cfg[key || name];
     const bool = (name, def) => truthy(params.get(name), cfg[name] ?? def);
     seconds = clampInt(pick("seconds"), 10, 1, 3600);
-    count = clampInt(params.get("count") ?? deviceCount() ?? cfg.count, 2, 1, 4);
-    if (!truthy(params.get("pair"), true)) count = 1;
+    count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 6);
+    rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 3);
+    if (!truthy(params.get("pair"), true)) count = rows = 1;
+    total = count * rows;
+    const wanted = parseFloat(pick("duration"));
+    // Never longer than the time between changes.
+    durationMs = Math.min(Number.isFinite(wanted) ? Math.max(0, Math.min(10, wanted)) : 0.9, seconds * 0.9) * 1000;
     shuffle = bool("shuffle", true);
     single = bool("single", true);
     kenBurns = kenBurnsLevel(pick("kenburns"));
@@ -63,11 +70,14 @@
     for (const b of menu.querySelectorAll("button[data-count]")) {
       b.classList.toggle("selected", b.dataset.count === String(count));
     }
+    for (const b of menu.querySelectorAll("button[data-rows]")) {
+      b.classList.toggle("selected", b.dataset.rows === String(rows));
+    }
   }
 
   let photos = [];
   let queue = [];     // photos still to show in this cycle
-  let history = [];   // slides already shown (1 to 4 photos each)
+  let history = [];   // slides already shown (1 to 18 photos each)
   let pos = -1;       // current position in history
   let busy = false;
   const portraitCache = new Map(); // url -> true | false | null (unloadable)
@@ -191,27 +201,35 @@
     }
   }
 
-  // Takes the next photo, plus a partner if both are vertical.
+  // One row tiles vertical photos on landscape screens only.
+  // Two or more rows make a grid that takes any photo on any screen.
+  const tiling = () => total > 1 && (rows > 1 || window.innerWidth > window.innerHeight);
+
+  async function fitsTile(photo) {
+    const portrait = await isPortrait(photo);
+    return rows > 1 ? portrait !== null : portrait === true;
+  }
+
+  // Takes the next photo, plus enough others to fill the screen.
   async function buildSlide() {
     for (let tries = 0; tries <= photos.length; tries++) {
       if (!queue.length) refill();
       const first = queue.shift();
       if (!first) return null;
-      const portrait = await isPortrait(first);
-      if (portrait === null) continue; // broken file: skip
+      if (await isPortrait(first) === null) continue; // broken file: skip
       const slide = [first];
-      if (!portrait || window.innerWidth <= window.innerHeight) return slide;
+      if (!tiling() || !await fitsTile(first)) return slide;
 
       // Fill the slide with photos not yet shown in this cycle.
-      for (let i = 0; i < queue.length && slide.length < count; i++) {
-        if (await isPortrait(queue[i])) { slide.push(queue.splice(i, 1)[0]); i--; }
+      for (let i = 0; i < queue.length && slide.length < total; i++) {
+        if (await fitsTile(queue[i])) { slide.push(queue.splice(i, 1)[0]); i--; }
       }
       // Not enough left: reuse the ones shown longest ago.
       const byName = new Map(photos.map(p => [p.name, p]));
       for (const name of [...seen]) {
-        if (slide.length >= count) break;
+        if (slide.length >= total) break;
         const p = byName.get(name);
-        if (p && !slide.some(x => x.name === name) && await isPortrait(p)) slide.push(p);
+        if (p && !slide.some(x => x.name === name) && await fitsTile(p)) slide.push(p);
       }
       return slide;
     }
@@ -221,24 +239,23 @@
   // Replaces one photo of the current set. Returns null when the whole screen should change.
   async function buildStep() {
     const prev = history[history.length - 1];
-    if (!single || count < 2 || !prev || prev.length !== count) return null;
-    if (window.innerWidth <= window.innerHeight) return null;
+    if (!single || !tiling() || !prev || prev.length !== total) return null;
     if (!queue.length) refill();
     const changes = prev.changes || 0;
 
-    // After a while, give horizontal photos their turn.
-    if (changes >= count * 2) {
+    // With one row, give horizontal photos their turn after a while.
+    if (rows === 1 && changes >= total * 2) {
       for (let i = 0; i < queue.length; i++) {
         if (await isPortrait(queue[i]) === false) return queue.splice(i, 1);
       }
     }
     for (let i = 0; i < queue.length; i++) {
-      if (prev.some(p => p.name === queue[i].name) || !await isPortrait(queue[i])) continue;
+      if (prev.some(p => p.name === queue[i].name) || !await fitsTile(queue[i])) continue;
       const slide = prev.slice();
       // Random position. Each one changes once per round, in a new order each time.
       let bag = (prev.bag || []).slice();
-      if (!bag.length) bag = [...Array(count).keys()];
-      let choices = bag.filter(n => count < 3 || n !== prev.last);
+      if (!bag.length) bag = [...Array(total).keys()];
+      let choices = bag.filter(n => total < 3 || n !== prev.last);
       if (!choices.length) choices = bag;
       const slot = choices[Math.floor(Math.random() * choices.length)];
       slide[slot] = queue.splice(i, 1)[0];
@@ -281,7 +298,7 @@
     ];
     if (Math.random() < 0.5) frames.reverse(); // zoom out instead of in
     img.animate(frames, {
-      duration: Math.min(40, Math.max(12, seconds * (single ? count : 1))) * 1000,
+      duration: Math.min(40, Math.max(12, seconds * (single ? total : 1))) * 1000,
       iterations: Infinity,
       direction: "alternate",
       easing: "ease-in-out",
@@ -326,12 +343,14 @@
       const cell = currentSlide().children[changed[0]];
       const layer = await makeLayer(slide[changed[0]]);
       cell.appendChild(layer);
-      if (effect && layer.animate) layer.animate(effect, { duration: 900, easing: "ease-in-out" });
-      setTimeout(() => { while (cell.lastChild && cell.firstChild !== layer && layer.parentNode === cell) cell.removeChild(cell.firstChild); }, 950);
+      if (effect && layer.animate) layer.animate(effect, { duration: durationMs, easing: "ease-in-out" });
+      setTimeout(() => { while (cell.lastChild && cell.firstChild !== layer && layer.parentNode === cell) cell.removeChild(cell.firstChild); }, durationMs + 50);
     } else {
       const layers = await Promise.all(slide.map(makeLayer));
       const target = nextSlide();
       target.textContent = "";
+      const columns = slide.length === 1 ? 1 : rows > 1 ? count : slide.length;
+      target.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
       for (const layer of layers) {
         const cell = document.createElement("div");
         cell.className = "cell";
@@ -339,7 +358,7 @@
         target.appendChild(cell);
       }
       swapLayers();
-      if (effect && target.animate) target.animate(effect, { duration: 900, easing: "ease-in-out" });
+      if (effect && target.animate) target.animate(effect, { duration: durationMs, easing: "ease-in-out" });
     }
     shown = slide;
     updateStatus();
@@ -542,15 +561,20 @@
     });
     menu.addEventListener("click", async (e) => {
       e.stopPropagation();
-      const value = e.target.dataset.count;
-      if (value === undefined) return;
+      const { count: across, rows: high } = e.target.dataset;
+      if (across === undefined && high === undefined) return;
       try {
-        if (value) localStorage.setItem(COUNT_KEY, value);
-        else localStorage.removeItem(COUNT_KEY);
+        if (high !== undefined) localStorage.setItem(ROWS_KEY, high);
+        else if (across) localStorage.setItem(COUNT_KEY, across);
+        else {
+          localStorage.removeItem(COUNT_KEY);
+          localStorage.removeItem(ROWS_KEY);
+        }
       } catch {
         // storage blocked: the choice cannot be remembered
       }
       params.delete("count");
+      params.delete("rows");
       params.delete("pair");
       menu.classList.add("hidden");
       await restart();

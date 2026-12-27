@@ -23,7 +23,8 @@ html, body {
   right: 0;
   bottom: 0;
   left: 0;
-  display: flex;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
   gap: 8px;
   background: #000;
   visibility: hidden;
@@ -34,8 +35,8 @@ html, body {
 
 .cell {
   position: relative;
-  flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 

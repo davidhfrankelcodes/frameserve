@@ -17,25 +17,29 @@ import (
 
 // Settings are the slideshow options editable on /admin.
 type Settings struct {
-	Count      int    `json:"count"`
-	Seconds    int    `json:"seconds"`
-	Shuffle    bool   `json:"shuffle"`
-	Single     bool   `json:"single"`
-	Order      string `json:"order"`
-	Transition string `json:"transition"`
-	Background string `json:"background"`
-	KenBurns   string `json:"kenburns"`
-	Fit        string `json:"fit"`
-	Refresh    int    `json:"refresh"`
-	HUD        bool   `json:"hud"`
-	Awake      bool   `json:"awake"`
-	Fullscreen bool   `json:"fullscreen"`
+	Count      int     `json:"count"` // columns
+	Rows       int     `json:"rows"`
+	Duration   float64 `json:"duration"` // transition time in seconds
+	Seconds    int     `json:"seconds"`
+	Shuffle    bool    `json:"shuffle"`
+	Single     bool    `json:"single"`
+	Order      string  `json:"order"`
+	Transition string  `json:"transition"`
+	Background string  `json:"background"`
+	KenBurns   string  `json:"kenburns"`
+	Fit        string  `json:"fit"`
+	Refresh    int     `json:"refresh"`
+	HUD        bool    `json:"hud"`
+	Awake      bool    `json:"awake"`
+	Fullscreen bool    `json:"fullscreen"`
 }
 
 // Environment variables still work, as the starting values before anything is saved.
 func defaultSettings() Settings {
 	s := Settings{
-		Count:      envInt("IMAGES_PER_SLIDE", 2, 1, 4),
+		Count:      envInt("IMAGES_PER_SLIDE", 2, 1, 6),
+		Rows:       1,
+		Duration:   0.9,
 		Seconds:    envInt("SLIDE_SECONDS", 10, 1, 3600),
 		Shuffle:    envBool("SHUFFLE", true),
 		Single:     envBool("ONE_AT_A_TIME", true),
@@ -76,8 +80,12 @@ var (
 
 func (s Settings) validate() error {
 	switch {
-	case s.Count < 1 || s.Count > 4:
-		return errors.New("photos side by side must be 1 to 4")
+	case s.Count < 1 || s.Count > 6:
+		return errors.New("photos across must be 1 to 6")
+	case s.Rows < 1 || s.Rows > 3:
+		return errors.New("rows must be 1 to 3")
+	case s.Duration < 0 || s.Duration > 10:
+		return errors.New("transition time must be 0 to 10 seconds")
 	case s.Seconds < 1 || s.Seconds > 3600:
 		return errors.New("seconds must be 1 to 3600")
 	case s.Refresh < 5 || s.Refresh > 3600:
