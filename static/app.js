@@ -217,7 +217,15 @@
     for (let i = 0; i < queue.length; i++) {
       if (prev.some(p => p.name === queue[i].name) || !await isPortrait(queue[i])) continue;
       const slide = prev.slice();
-      slide[changes % count] = queue.splice(i, 1)[0];
+      // Random position. Each one changes once per round, in a new order each time.
+      let bag = (prev.bag || []).slice();
+      if (!bag.length) bag = [...Array(count).keys()];
+      let choices = bag.filter(n => count < 3 || n !== prev.last);
+      if (!choices.length) choices = bag;
+      const slot = choices[Math.floor(Math.random() * choices.length)];
+      slide[slot] = queue.splice(i, 1)[0];
+      slide.bag = bag.filter(n => n !== slot);
+      slide.last = slot;
       slide.changes = changes + 1;
       return slide;
     }
