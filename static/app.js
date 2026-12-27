@@ -4,16 +4,11 @@
   const hud = document.getElementById("hud");
   const statusEl = document.getElementById("status");
 
-  // Query params (client-side only):
-  //  - seconds=10
-  //  - shuffle=1
-  //  - fit=contain|cover
-  //  - hud=1
-  //  - order=mtime_desc|mtime_asc|name_asc|name_desc
-  //  - refresh=60 (seconds to re-fetch list)
-  //  - awake=1 (request Screen Wake Lock; default on)
-  //  - transition=fade|none|slide (default: fade)
-  //  - pair=1 (show two vertical photos side by side; default on)
+  // Settings come from /api/config (edited on /admin). The on-screen menu
+  // overrides the photo count for this device, and URL options override both:
+  // count, seconds, shuffle, single, order, transition, bg, kenburns, fit,
+  // refresh, hud, awake, fullscreen.
+
   // Each effect animates the incoming slide over the outgoing one.
   const EFFECTS = {
     fade: [{ opacity: 0 }, { opacity: 1 }],
@@ -28,29 +23,51 @@
   const params = new URLSearchParams(location.search);
 
   // Defaults come from the server (/api/config); URL params override them.
-  let seconds = 10;
-  let shuffle = true;
-  let count = 2;
-  let single = true;   // replace one vertical photo at a time
-  let kenBurns = "medium";
-  let shown = [];      // photos currently on screen
-  const fit = (params.get("fit") || "contain").toLowerCase();
-  const showHud = truthy(params.get("hud"), false);
-  const order = (params.get("order") || "mtime_desc");
-  const refreshSeconds = clampInt(params.get("refresh"), 60, 5, 3600);
-  const keepAwake = truthy(params.get("awake"), true);
-  let transition = "random";
-  let background = "black";
-
+  const COUNT_KEY = "frameserve.count";
   const stage = document.getElementById("stage");
-  if (fit === "cover") stage.classList.add("fit-cover");
+  const menu = document.getElementById("menu");
+  const menuButton = document.getElementById("menuButton");
 
-  if (!showHud) hud.classList.add("hidden");
-  else hud.classList.remove("hidden");
+  let seconds, shuffle, count, single, kenBurns, transition, background;
+  let fit, order, refreshSeconds, showHud, keepAwake, wantFullscreen;
+  let serverConfig = {};
+  let configText = "";
+  let refreshTimer = null;
+  let shown = [];      // photos currently on screen
+
+  function deviceCount() {
+    try { return localStorage.getItem(COUNT_KEY); } catch { return null; }
+  }
+
+  function applyConfig() {
+    const cfg = serverConfig;
+    const pick = (name, key) => params.get(name) ?? cfg[key || name];
+    const bool = (name, def) => truthy(params.get(name), cfg[name] ?? def);
+    seconds = clampInt(pick("seconds"), 10, 1, 3600);
+    count = clampInt(params.get("count") ?? deviceCount() ?? cfg.count, 2, 1, 4);
+    if (!truthy(params.get("pair"), true)) count = 1;
+    shuffle = bool("shuffle", true);
+    single = bool("single", true);
+    kenBurns = kenBurnsLevel(pick("kenburns"));
+    transition = validTransition(pick("transition"));
+    background = String(pick("bg", "background") || "black").toLowerCase();
+    fit = String(pick("fit") || "contain").toLowerCase();
+    order = pick("order") || "mtime_desc";
+    refreshSeconds = clampInt(pick("refresh"), 60, 5, 3600);
+    showHud = bool("hud", false);
+    keepAwake = bool("awake", true);
+    wantFullscreen = bool("fullscreen", true);
+
+    stage.classList.toggle("fit-cover", fit === "cover");
+    hud.classList.toggle("hidden", !showHud);
+    for (const b of menu.querySelectorAll("button[data-count]")) {
+      b.classList.toggle("selected", b.dataset.count === String(count));
+    }
+  }
 
   let photos = [];
   let queue = [];     // photos still to show in this cycle
-  let history = [];   // slides already shown (1 or 2 photos each)
+  let history = [];   // slides already shown (1 to 4 photos each)
   let pos = -1;       // current position in history
   let busy = false;
   const portraitCache = new Map(); // url -> true | false | null (unloadable)
@@ -250,7 +267,7 @@
   function kenBurnsLevel(v) {
     const s = String(v || "").toLowerCase().trim();
     if (["0", "false", "no", "off"].indexOf(s) !== -1) return "off";
-    return Object.prototype.hasOwnProperty.call(KEN_BURNS_LEVELS, s) ? s : "medium"; // includes "true"/"1"
+    return Object.prototype.hasOwnProperty.call(KEN_BURNS_LEVELS, s) ? s : "medium";
   }
 
   // Slow zoom and drift that runs for as long as the photo is on screen.
@@ -382,7 +399,8 @@
   }
 
   function refreshListPeriodically() {
-    setInterval(async () => {
+    clearInterval(refreshTimer);
+    refreshTimer = setInterval(async () => {
       try {
         const before = new Set(photos.map(p => p.url));
         const oldHash = lastListHash;
@@ -407,7 +425,6 @@
 
   // ---- Phones and tablets ----
   const isTouch = window.matchMedia("(pointer: coarse)").matches;
-  const wantFullscreen = truthy(params.get("fullscreen"), true);
 
   // Fullscreen is only allowed in response to a tap.
   // Returns true if this tap was used to enter fullscreen.
@@ -425,6 +442,10 @@
   function bindClicks() {
     stage.addEventListener("click", async (e) => {
       if (hud.contains(e.target)) return;
+      if (!menu.classList.contains("hidden")) {
+        menu.classList.add("hidden"); // tapping outside closes the menu
+        return;
+      }
       requestWakeLock();
       if (enterFullscreen()) return; // first tap only goes fullscreen
       startTimer(); // give the chosen photo its full time
@@ -467,26 +488,84 @@
     });
   }
 
-  async function loadConfig() {
-    let cfg = {};
-    try {
-      const res = await fetch("/api/config", { cache: "no-store" });
-      if (res.ok) cfg = await res.json();
-    } catch {
-      // keep built-in defaults
-    }
-    seconds = clampInt(params.get("seconds"), cfg.seconds || 10, 1, 3600);
-    shuffle = truthy(params.get("shuffle"), cfg.shuffle ?? true);
-    count = clampInt(params.get("count"), cfg.count || 2, 1, 3);
-    if (!truthy(params.get("pair"), true)) count = 1;
-    transition = validTransition(params.get("transition") || cfg.transition);
-    single = truthy(params.get("single"), cfg.single ?? true);
-    kenBurns = kenBurnsLevel(params.get("kenburns") || cfg.kenburns);
-    background = (params.get("bg") || cfg.background || "black").toLowerCase();
+  // Start over with a fresh slide after a setting changes, without reloading
+  // the page (a reload would drop fullscreen).
+  async function restart() {
+    while (busy) await new Promise(resolve => setTimeout(resolve, 100));
+    const awakeBefore = keepAwake;
+    applyConfig();
+    history = [];
+    pos = -1;
+    shown = [];
+    queue = [];
+    if (!keepAwake && wakeLock) wakeLock.release();
+    else if (keepAwake && !awakeBefore) requestWakeLock();
+    await fetchPhotos();
+    startTimer();
+    refreshListPeriodically();
+    await show(1);
+  }
+
+  async function fetchConfig() {
+    const res = await fetch("/api/config", { cache: "no-store" });
+    if (!res.ok) return false;
+    const text = await res.text();
+    if (text === configText) return false;
+    serverConfig = JSON.parse(text);
+    configText = text;
+    return true;
+  }
+
+  // Picks up changes saved on the settings page.
+  function watchConfig() {
+    setInterval(async () => {
+      try {
+        if (await fetchConfig()) await restart();
+      } catch {
+        // ignore; try again next time
+      }
+    }, 5000);
+  }
+
+  function bindMenu() {
+    let hideTimer = null;
+    const reveal = () => {
+      menuButton.classList.add("show");
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => menuButton.classList.remove("show"), 4000);
+    };
+    window.addEventListener("pointermove", reveal);
+    window.addEventListener("pointerup", reveal);
+    menuButton.addEventListener("click", (e) => {
+      e.stopPropagation();
+      menu.classList.toggle("hidden");
+    });
+    menu.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const value = e.target.dataset.count;
+      if (value === undefined) return;
+      try {
+        if (value) localStorage.setItem(COUNT_KEY, value);
+        else localStorage.removeItem(COUNT_KEY);
+      } catch {
+        // storage blocked: the choice cannot be remembered
+      }
+      params.delete("count");
+      params.delete("pair");
+      menu.classList.add("hidden");
+      await restart();
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key.toLowerCase() === "m") menu.classList.toggle("hidden");
+      if (e.key === "Escape") menu.classList.add("hidden");
+    });
   }
 
   async function boot() {
-    await loadConfig();
+    try { await fetchConfig(); } catch {} // built-in defaults if unreachable
+    applyConfig();
+    bindMenu();
+    watchConfig();
     bindKeys();
     bindClicks();
 

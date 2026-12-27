@@ -103,3 +103,11 @@ pre {
 
 ul, ol { margin: 8px 0 0 0; padding-left: 18px; }
 li { margin: 6px 0; }
+
+/* Settings page */
+label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; }
+label.check { justify-content: flex-start; }
+select, input[type="number"] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid #555; background: #111; color: #fff; min-width: 160px; }
+input[type="checkbox"] { width: 20px; height: 20px; }
+button.btn { font: inherit; color: #fff; cursor: pointer; margin-right: 12px; }
+h1 { font-size: 1.6rem; }

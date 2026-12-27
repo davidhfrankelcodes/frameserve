@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Frameserve · Settings</title>
+  <link rel="icon" type="image/svg+xml" href="/static/camera.svg" />
+  <link rel="stylesheet" href="/static/info.css?v=12" />
+</head>
+<body>
+  <form id="settings" class="wrap">
+    <div class="card">
+      <h1>Frameserve settings</h1>
+      <p class="muted">Applies to every screen within a few seconds. A screen's own menu choice or URL options override these.</p>
+      <a class="btn" href="/">Back to slideshow</a>
+    </div>
+    <div class="card"><h2>Photos</h2><label>Photos side by side<select name="count"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><label class="check"><input type="checkbox" name="single">Change one photo at a time</label><label class="check"><input type="checkbox" name="shuffle">Shuffle</label><label>Order when shuffle is off<select name="order"><option value="mtime_desc">Newest first</option><option value="mtime_asc">Oldest first</option><option value="name_asc">Name A to Z</option><option value="name_desc">Name Z to A</option></select></label><label>Seconds between changes<input type="number" name="seconds" min="1" max="3600" required></label><label>Seconds between folder re-scans<input type="number" name="refresh" min="5" max="3600" required></label></div><div class="card"><h2>Appearance</h2><label>Transition<select name="transition"><option value="random">Random</option><option value="fade">Fade</option><option value="slide">Slide</option><option value="slide-right">Slide-right</option><option value="slide-up">Slide-up</option><option value="zoom">Zoom</option><option value="wipe">Wipe</option><option value="none">None</option></select></label><label>Background<select name="background"><option value="black">Black</option><option value="blur">Blur</option></select></label><label>Ken Burns effect<select name="kenburns"><option value="off">Off</option><option value="subtle">Subtle</option><option value="medium">Medium</option><option value="strong">Strong</option><option value="extreme">Extreme</option></select></label><label>Photo fit<select name="fit"><option value="contain">Show whole photo</option><option value="cover">Fill the space (crops)</option></select></label><label class="check"><input type="checkbox" name="hud">Show status overlay</label></div><div class="card"><h2>Phones and tablets</h2><label class="check"><input type="checkbox" name="fullscreen">Go fullscreen on first tap</label><label class="check"><input type="checkbox" name="awake">Keep the screen on (needs HTTPS)</label></div>
+    <div class="card save">
+      <button class="btn" type="submit" id="save" disabled>Save</button>
+      <span id="result" role="status">Loading…</span>
+    </div>
+  </form>
+  <script src="/static/admin.js?v=12"></script>
+</body>
+</html>

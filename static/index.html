@@ -17,12 +17,24 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=11" />
+  <link rel="stylesheet" href="/static/styles.css?v=12" />
 </head>
 <body>
   <div id="stage" class="stage">
     <div id="slideA" class="slide visible"></div>
     <div id="slideB" class="slide"></div>
+    <button id="menuButton" class="menu-button" type="button" aria-label="Menu">&#9776;</button>
+    <div id="menu" class="menu hidden">
+      <div>Photos side by side</div>
+      <div class="menu-row">
+        <button type="button" data-count="1">1</button>
+        <button type="button" data-count="2">2</button>
+        <button type="button" data-count="3">3</button>
+        <button type="button" data-count="4">4</button>
+      </div>
+      <button type="button" data-count="">Use default</button>
+      <a href="/admin">All settings</a>
+    </div>
     <div id="hud" class="hud hidden">
       <div class="hud-row">
         <span id="status"></span>
@@ -33,6 +45,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=11"></script>
+  <script src="/static/app.js?v=12"></script>
 </body>
 </html>

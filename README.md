@@ -8,7 +8,7 @@ This is a fork of [davidhfrankelcodes/frameserve](https://github.com/davidhfrank
 
 ## What's changed in this fork
 
-- **Side-by-side vertical photos:** 2 or 3 across on landscape screens.
+- **Side-by-side vertical photos:** 2 to 4 across on landscape screens.
 - **One-at-a-time changes:** one vertical photo is replaced while the others stay, in a random position.
 - **Subfolders:** photos in all subfolders are included.
 - **Better shuffle:** photos already shown are remembered in the browser, even across reloads, to cut down on repeats.
@@ -16,7 +16,7 @@ This is a fork of [davidhfrankelcodes/frameserve](https://github.com/davidhfrank
 - **Blurred background:** optional, instead of black.
 - **Ken Burns effect:** a slow zoom and pan on each photo.
 - **Click or tap to navigate:** right half for forward, left half for back.
-- **Server settings:** configure the slideshow with environment variables.
+- **Settings page:** change everything at `/admin`, plus an on-screen menu.
 - **Bug fix:** `order=name_asc` now sorts correctly.
 
 The published `davidhfrankelcodes/frameserve` Docker image does **not** include these changes. You need to build this fork yourself.
@@ -52,25 +52,26 @@ HOST_PORT=8080
    - **Repository:** `frameserve-pairs`
    - **Port:** container `80` to host `8080`
    - **Path:** container `/photos` to your picture share, read-only
-   - **Variables:** any settings from the table below, plus `AUTH_TOKEN` if you want a password
+   - **Path:** container `/config` to `/mnt/user/appdata/frameserve`, read/write. First run `mkdir -p /mnt/user/appdata/frameserve && chown 65532:65532 /mnt/user/appdata/frameserve`
+   - **Variables:** `AUTH_TOKEN` and optionally `ADMIN_PASSWORD`
 3. Click **Apply**.
 
 To update, repeat step 1, then apply the container again.
 
 ## Settings
 
-| Variable | Values | Default | What it does |
-|---|---|---|---|
-| `IMAGES_PER_SLIDE` | `1`, `2`, `3` | `2` | Vertical photos side by side (`1` turns it off) |
-| `SLIDE_SECONDS` | `1` to `3600` | `10` | Delay between changes |
-| `SHUFFLE` | `true`, `false` | `true` | Random order, or newest first |
-| `ONE_AT_A_TIME` | `true`, `false` | `true` | Replace one vertical photo at a time |
-| `TRANSITION` | `random`, `fade`, `slide`, `slide-right`, `slide-up`, `zoom`, `wipe`, `none` | `random` | Animation between photos |
-| `BACKGROUND` | `black`, `blur` | `black` | What fills the space around photos |
-| `KEN_BURNS` | `off`, `subtle`, `medium`, `strong`, `extreme` | `medium` | Strength of the slow zoom and pan |
-| `AUTH_TOKEN` | any string | none (Compose file sets one) | Shared password |
+Open `/admin`, or tap or move the mouse to show the **☰** button and choose **All settings**. Saved changes reach every screen within a few seconds.
 
-With one-at-a-time on, `SLIDE_SECONDS` is the time between single swaps. With 3 across and 10 seconds, each photo stays up about 30 seconds.
+The **☰** menu (or the **M** key) also sets 1 to 4 photos side by side for that screen only. **Use default** goes back to the server setting. URL options override both.
+
+Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
+
+| Container variable | What it does |
+|---|---|
+| `AUTH_TOKEN` | Password for the whole app |
+| `ADMIN_PASSWORD` | Extra password for the settings page (any user name) |
+
+Older variables such as `IMAGES_PER_SLIDE` still set the starting values until you first save.
 
 ## Per-screen URL options
 
@@ -78,7 +79,7 @@ These override the server settings for one device, for example `/?count=3&second
 
 | Option | Values |
 |---|---|
-| `count` | `1`, `2`, `3` |
+| `count` | `1`, `2`, `3`, `4` |
 | `seconds` | `1` to `3600` |
 | `shuffle`, `single` | `1` or `0` |
 | `kenburns` | same values as `KEN_BURNS` |
@@ -123,9 +124,10 @@ Point the proxy at `http://<your-server>:8080` and have it send the `X-Forwarded
 
 ## Troubleshooting
 
-- **Settings have no effect:** open `/api/config`. A `404` means an old image is still running, so rebuild and recreate the container.
+- **Settings will not save:** `/config` must be writable by user `65532`.
+- **Settings have no effect:** check for URL options or a menu choice on that screen.
 - **No pictures:** add `?hud=1` to see the status message, and check the container logs.
-- **Choppy animation on older devices:** set `KEN_BURNS=off` or `BACKGROUND=black`.
+- **Choppy animation on older devices:** turn off Ken Burns or blur.
 
 ## Endpoints
 
@@ -134,6 +136,8 @@ Point the proxy at `http://<your-server>:8080` and have it send the `X-Forwarded
 | `/` | Slideshow |
 | `/info` | Usage help |
 | `/api/photos` | List of photos |
-| `/api/config` | Current server settings |
+| `/admin` | Settings page |
+| `/api/config` | Current settings |
+| `/api/settings` | Save settings (POST) |
 | `/photos/<path>` | Image files |
 | `/healthz` | Health check (no password) |

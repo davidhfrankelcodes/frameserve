@@ -101,21 +101,9 @@ func main() {
 		serveEmbeddedFile(w, r, path, "")
 	})
 
-	// API: slideshow defaults, set through environment variables
-	config := map[string]any{
-		"count":      envInt("IMAGES_PER_SLIDE", 2, 1, 3),
-		"seconds":    envInt("SLIDE_SECONDS", 10, 1, 3600),
-		"shuffle":    envBool("SHUFFLE", true),
-		"transition": strings.ToLower(getenv("TRANSITION", "random")),
-		"background": strings.ToLower(getenv("BACKGROUND", "black")),
-		"single":     envBool("ONE_AT_A_TIME", true),
-		"kenburns":   strings.ToLower(getenv("KEN_BURNS", "medium")),
-	}
-	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(config)
-	})
+	// Settings page and API
+	configDir := getenv("CONFIG_DIR", "/config")
+	registerSettings(mux, newStore(configDir), os.Getenv("ADMIN_PASSWORD"))
 
 	// API: list photos
 	mux.HandleFunc("/api/photos", func(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +251,7 @@ func serveEmbeddedFile(w http.ResponseWriter, r *http.Request, path string, forc
 	}
 
 	// Static assets can be cached
-	if strings.HasPrefix(path, "static/") && path != "static/index.html" && path != "static/info.html" {
+	if strings.HasPrefix(path, "static/") && !strings.HasSuffix(path, ".html") {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 	} else {
 		w.Header().Set("Cache-Control", "no-store")
