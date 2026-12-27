@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -270,7 +269,7 @@ func serveEmbeddedFile(w http.ResponseWriter, r *http.Request, path string, forc
 		w.Header().Set("Cache-Control", "no-store")
 	}
 
-	http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(b))
+	_, _ = w.Write(b)
 }
 
 // scanPhotos walks dir and all its subfolders. Names are slash-separated

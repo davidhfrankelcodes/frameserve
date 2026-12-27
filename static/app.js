@@ -408,40 +408,25 @@
   // ---- Phones and tablets ----
   const isTouch = window.matchMedia("(pointer: coarse)").matches;
   const wantFullscreen = truthy(params.get("fullscreen"), true);
-  const awakeVideo = document.getElementById("awakeVideo");
 
-  // Both of these are only allowed by browsers in response to a tap.
-  // Returns true if this tap was needed to set them up.
-  function setUpMobile() {
-    if (!isTouch) return false;
-    let used = false;
+  // Fullscreen is only allowed in response to a tap.
+  // Returns true if this tap was used to enter fullscreen.
+  function enterFullscreen() {
+    if (!isTouch || !wantFullscreen) return false;
     const root = document.documentElement;
     const installed = window.matchMedia("(display-mode: fullscreen)").matches;
     const enter = root.requestFullscreen || root.webkitRequestFullscreen;
-    if (wantFullscreen && !installed && enter && !document.fullscreenElement && !document.webkitFullscreenElement) {
-      Promise.resolve(enter.call(root, { navigationUI: "hide" })).catch(() => {});
-      used = true;
-    }
-    if (keepAwake && awakeVideo.paused) {
-      Promise.resolve(awakeVideo.play()).catch((err) => console.warn("Keep-awake video failed:", err));
-      used = true;
-    }
-    return used;
+    if (installed || !enter || document.fullscreenElement || document.webkitFullscreenElement) return false;
+    Promise.resolve(enter.call(root, { navigationUI: "hide" })).catch(() => {});
+    return true;
   }
-
-  document.addEventListener("visibilitychange", () => {
-    // Resume after switching apps, if it was already started.
-    if (document.visibilityState === "visible" && awakeVideo.currentTime > 0) {
-      Promise.resolve(awakeVideo.play()).catch(() => {});
-    }
-  });
 
   // Click or tap: right half goes forward, left half goes back.
   function bindClicks() {
     stage.addEventListener("click", async (e) => {
       if (hud.contains(e.target)) return;
       requestWakeLock();
-      if (setUpMobile()) return; // first tap only sets up the screen
+      if (enterFullscreen()) return; // first tap only goes fullscreen
       startTimer(); // give the chosen photo its full time
       await show(e.clientX >= window.innerWidth / 2 ? 1 : -1);
     });
