@@ -32,6 +32,7 @@
   let shuffle = true;
   let count = 2;
   let single = true;   // replace one vertical photo at a time
+  let kenBurns = true;
   let shown = [];      // photos currently on screen
   const fit = (params.get("fit") || "contain").toLowerCase();
   const showHud = truthy(params.get("hud"), false);
@@ -237,6 +238,23 @@
     setStatus(`${names} • ${photos.length} photos • ${paused ? "paused" : seconds + "s"} • ${shuffle ? "shuffle" : "ordered"} • fit=${fit}`);
   }
 
+  // Slow zoom and drift that runs for as long as the photo is on screen.
+  function startKenBurns(img) {
+    if (!kenBurns || !img.animate) return;
+    const drift = () => (Math.random() * 4 - 2).toFixed(2) + "%";
+    const frames = [
+      { transform: "scale(1) translate(0, 0)" },
+      { transform: `scale(1.12) translate(${drift()}, ${drift()})` },
+    ];
+    if (Math.random() < 0.5) frames.reverse(); // zoom out instead of in
+    img.animate(frames, {
+      duration: Math.min(40, Math.max(12, seconds * (single ? count : 1))) * 1000,
+      iterations: Infinity,
+      direction: "alternate",
+      easing: "ease-in-out",
+    });
+  }
+
   async function makeLayer(p) {
     const layer = document.createElement("div");
     layer.className = "layer";
@@ -250,6 +268,7 @@
       layer.appendChild(back);
     }
     layer.appendChild(img);
+    startKenBurns(img);
     await img.decode().catch(() => {});
     return layer;
   }
@@ -370,6 +389,16 @@
     }, refreshSeconds * 1000);
   }
 
+  // Click or tap: right half goes forward, left half goes back.
+  function bindClicks() {
+    stage.addEventListener("click", async (e) => {
+      if (hud.contains(e.target)) return;
+      requestWakeLock();
+      startTimer(); // give the chosen photo its full time
+      await show(e.clientX >= window.innerWidth / 2 ? 1 : -1);
+    });
+  }
+
   function bindKeys() {
     window.addEventListener("keydown", async (e) => {
       if (e.key === " " || e.code === "Space") {
@@ -419,12 +448,14 @@
     if (!truthy(params.get("pair"), true)) count = 1;
     transition = validTransition(params.get("transition") || cfg.transition);
     single = truthy(params.get("single"), cfg.single ?? true);
+    kenBurns = truthy(params.get("kenburns"), cfg.kenburns ?? true);
     background = (params.get("bg") || cfg.background || "black").toLowerCase();
   }
 
   async function boot() {
     await loadConfig();
     bindKeys();
+    bindClicks();
 
     // Best-effort attempt to keep screen awake while visible.
     // Note: Some platforms require user interaction or may ignore due to power settings.

@@ -16,5 +16,6 @@ services:
       - TRANSITION=${TRANSITION:-random}       # random, fade, slide, slide-right, slide-up, zoom, wipe, none
       - BACKGROUND=${BACKGROUND:-black}        # black or blur
       - ONE_AT_A_TIME=${ONE_AT_A_TIME:-true}   # change one vertical photo at a time
+      - KEN_BURNS=${KEN_BURNS:-true}           # slow zoom and pan
       - AUTH_TOKEN=${AUTH_TOKEN:-change-me-to-your-password}
     restart: ${RESTART_POLICY:-unless-stopped}

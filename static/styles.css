@@ -7,6 +7,9 @@ html, body {
 }
 
 .stage {
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
   overflow: hidden;
   position: relative;
   height: 100%;
