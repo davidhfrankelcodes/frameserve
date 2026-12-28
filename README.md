@@ -123,7 +123,7 @@ Point the proxy at `http://<your-server>:8080` and have it send the `X-Forwarded
 - Hidden files and folders, and Synology `@eaDir` folders, are skipped.
 - Symlinked folders are not followed.
 - With 1 row, only vertical photos sit side by side, on landscape screens. Horizontal photos show on their own.
-- With 2 or more rows, all photos fill the grid. Set photo fit to **Fill the space** to remove gaps (this crops).
+- With 2 or more rows, all photos fill the grid. When the frames are taller than wide, a wide photo takes two of them. Set photo fit to **Fill the space** to remove gaps (this crops).
 - A transition is never longer than 90% of the time between changes.
 - A vertical photo may be reused to fill an empty spot.
 

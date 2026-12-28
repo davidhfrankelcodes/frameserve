@@ -225,8 +225,109 @@
     return rows > 1 ? portrait !== null : portrait === true;
   }
 
+  // In a grid of tall frames, a wide photo takes two frames side by side.
+  const tallFrames = () => count > 1 && window.innerWidth / count < window.innerHeight / rows;
+
+  async function spanOf(photo) {
+    const portrait = await isPortrait(photo);
+    if (portrait === null) return null; // broken file
+    return !portrait && tallFrames() ? 2 : 1;
+  }
+
+  // Takes the first upcoming photo of the wanted width, else the one shown longest ago.
+  async function takePhoto(maxSpan, onScreen) {
+    for (let i = 0; i < queue.length; i++) {
+      if (onScreen.has(queue[i].name)) continue;
+      const span = await spanOf(queue[i]);
+      if (span !== null && span <= maxSpan) return { ...queue.splice(i, 1)[0], span };
+    }
+    const byName = new Map(photos.map(p => [p.name, p]));
+    for (const name of [...seen]) {
+      const p = byName.get(name);
+      if (!p || onScreen.has(name)) continue;
+      const span = await spanOf(p);
+      if (span !== null && span <= maxSpan) return { ...p, span };
+    }
+    return null;
+  }
+
+  // Fills the grid row by row, so wide photos never leave holes.
+  async function buildGrid() {
+    if (!queue.length) refill();
+    const slide = [];
+    const onScreen = new Set();
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < count;) {
+        let item = await takePhoto(count - col, onScreen);
+        if (!item) {
+          // Only wide photos left for a single frame: use one anyway.
+          item = await takePhoto(2, onScreen);
+          if (item) item.span = 1;
+        }
+        if (!item) return slide.length ? slide : null;
+        onScreen.add(item.name);
+        slide.push({ ...item, row, col });
+        col += item.span;
+      }
+    }
+    slide.full = true;
+    slide.tall = tallFrames();
+    return slide;
+  }
+
+  // Changes one spot in the grid. A wide photo can replace two vertical ones
+  // that sit together, and two vertical photos can replace a wide one.
+  async function stepGrid(prev) {
+    const onScreen = new Set(prev.map(p => p.name));
+    const step = (prev.step || 0) + 1;
+    const age = (group) => Math.max(...group.map(p => p.since || 0));
+    // Random, but only from the half that has been up longest.
+    const choose = (groups) => {
+      const sorted = groups.map(g => [age(g), Math.random(), g]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      return sorted[Math.floor(Math.random() * Math.ceil(sorted.length / 2))][2];
+    };
+    const wide = prev.filter(p => p.span === 2).map(p => [p]);
+    const narrow = prev.filter(p => p.span === 1).map(p => [p]);
+    const pairs = [];
+    for (const [a] of narrow) {
+      const next = narrow.find(([b]) => b.row === a.row && b.col === a.col + 1);
+      if (next) pairs.push([a, next[0]]);
+    }
+
+    for (let i = 0; i < queue.length; i++) {
+      if (onScreen.has(queue[i].name)) continue;
+      const span = await spanOf(queue[i]);
+      if (span === null) continue;
+      const groups = span === 2 ? wide.concat(pairs) : narrow.concat(wide);
+      if (!groups.length) continue;
+      const item = { ...queue.splice(i, 1)[0], span };
+      let out = choose(groups);
+      let added = [item];
+      if (span === 1 && out[0].span === 2) {
+        onScreen.add(item.name);
+        const second = await takePhoto(1, onScreen);
+        if (second && second.span === 1) added.push(second);
+        else if (narrow.length) out = choose(narrow);
+        else { queue.unshift(item); return null; }
+      }
+      let col = out[0].col;
+      added = added.map((p) => {
+        const placed = { ...p, row: out[0].row, col, since: step };
+        col += p.span;
+        return placed;
+      });
+      const slide = prev.filter(p => out.indexOf(p) === -1).concat(added);
+      slide.full = true;
+      slide.tall = prev.tall;
+      slide.step = step;
+      return slide;
+    }
+    return null;
+  }
+
   // Takes the next photo, plus enough others to fill the screen.
   async function buildSlide() {
+    if (rows > 1) return buildGrid();
     for (let tries = 0; tries <= photos.length; tries++) {
       if (!queue.length) refill();
       const first = queue.shift();
@@ -254,7 +355,13 @@
   // Replaces one photo of the current set. Returns null when the whole screen should change.
   async function buildStep() {
     const prev = history[history.length - 1];
-    if (!single || !tiling() || !prev || prev.length !== total) return null;
+    if (!single || !tiling() || !prev) return null;
+    if (rows > 1) {
+      if (!prev.full || prev.tall !== tallFrames()) return null;
+      if (!queue.length) refill();
+      return stepGrid(prev);
+    }
+    if (prev.length !== total) return null;
     if (!queue.length) refill();
     const changes = prev.changes || 0;
 
@@ -348,32 +455,58 @@
     return EFFECTS[name];
   }
 
-  async function render(slide) {
-    const changed = slide.map((p, i) => i).filter(i => !shown[i] || shown[i].url !== slide[i].url);
-    const oneOnly = single && slide.length > 1 && slide.length === shown.length && changed.length === 1;
-    const effect = pickEffect();
+  function makeCell(item, layer) {
+    const cell = document.createElement("div");
+    cell.className = "cell";
+    cell.style.gridArea = `${item.row + 1} / ${item.col + 1} / span 1 / span ${item.span}`;
+    cell.dataset.key = item.key;
+    cell.appendChild(layer);
+    return cell;
+  }
 
-    if (oneOnly) {
-      // Animate just the cell that changes; the others stay put.
-      const cell = currentSlide().children[changed[0]];
-      const layer = await makeLayer(slide[changed[0]]);
-      cell.appendChild(layer);
-      if (effect && layer.animate) layer.animate(effect, { duration: durationMs, easing: "ease-in-out" });
-      setTimeout(() => { while (cell.lastChild && cell.firstChild !== layer && layer.parentNode === cell) cell.removeChild(cell.firstChild); }, durationMs + 50);
+  async function render(slide) {
+    // Where each photo goes. One-row slides have no stored positions.
+    const items = slide.map((p, i) => {
+      const item = { photo: p, row: p.row || 0, col: p.col === undefined ? i : p.col, span: p.span || 1 };
+      item.key = [p.url, item.row, item.col, item.span].join("|");
+      return item;
+    });
+    const single1 = slide.length === 1 && slide[0].col === undefined;
+    const columns = single1 ? 1 : rows > 1 ? count : slide.length;
+    const layout = `${columns}x${single1 ? 1 : rows}`;
+    const effect = pickEffect();
+    const animate = (el) => {
+      if (effect && el.animate) el.animate(effect, { duration: durationMs, easing: "ease-in-out" });
+    };
+
+    const current = currentSlide();
+    const live = [...current.children].filter(c => !c.dataset.dead);
+    const onScreen = new Set(live.map(c => c.dataset.key));
+    const added = items.filter(item => !onScreen.has(item.key));
+    const partial = single && current.dataset.layout === layout && shown.length > 1 &&
+      added.length <= 2 && added.length < items.length;
+
+    if (partial) {
+      // Lay the new frames over the old ones, then drop the old ones.
+      const layers = await Promise.all(added.map(item => makeLayer(item.photo)));
+      const keys = new Set(items.map(item => item.key));
+      const old = live.filter(c => !keys.has(c.dataset.key));
+      added.forEach((item, i) => {
+        current.appendChild(makeCell(item, layers[i]));
+        animate(layers[i]);
+      });
+      for (const c of old) c.dataset.dead = "1";
+      setTimeout(() => old.forEach(c => c.remove()), durationMs + 50);
     } else {
-      const layers = await Promise.all(slide.map(makeLayer));
+      const layers = await Promise.all(items.map(item => makeLayer(item.photo)));
       const target = nextSlide();
       target.textContent = "";
-      const columns = slide.length === 1 ? 1 : rows > 1 ? count : slide.length;
+      target.dataset.layout = layout;
       target.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
-      for (const layer of layers) {
-        const cell = document.createElement("div");
-        cell.className = "cell";
-        cell.appendChild(layer);
-        target.appendChild(cell);
-      }
+      target.style.gridTemplateRows = `repeat(${single1 ? 1 : rows}, minmax(0, 1fr))`;
+      items.forEach((item, i) => target.appendChild(makeCell(item, layers[i])));
       swapLayers();
-      if (effect && target.animate) target.animate(effect, { duration: durationMs, easing: "ease-in-out" });
+      animate(target);
     }
     shown = slide;
     updateStatus();
