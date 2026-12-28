@@ -17,7 +17,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
 
-  <link rel="stylesheet" href="/static/styles.css?v=17" />
+  <link rel="stylesheet" href="/static/styles.css?v=20" />
 </head>
 <body>
   <div id="stage" class="stage">
@@ -57,6 +57,22 @@
       <label>Transition time (seconds)
         <input type="number" id="menuDuration" data-key="duration" min="0" max="10" step="0.1" inputmode="decimal" />
       </label>
+      <label>Ken Burns effect
+        <select id="menuKenBurns" data-key="kenburns">
+          <option value="off">Off</option>
+          <option value="subtle">Subtle</option>
+          <option value="medium">Medium</option>
+          <option value="strong">Strong</option>
+          <option value="extreme">Extreme</option>
+        </select>
+      </label>
+      <label>Background
+        <select id="menuBackground" data-key="bg">
+          <option value="black">Black</option>
+          <option value="blur">Blur</option>
+        </select>
+      </label>
+      <button type="button" id="menuFullscreen">Full screen</button>
       <button type="button" data-count="">Use default</button>
       <a href="/admin">All settings</a>
     </div>
@@ -70,6 +86,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=18"></script>
+  <script src="/static/app.js?v=19"></script>
 </body>
 </html>

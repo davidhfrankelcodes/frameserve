@@ -26,6 +26,8 @@
   const COUNT_KEY = "frameserve.count";
   const ROWS_KEY = "frameserve.rows";
   const TIME_KEYS = { seconds: "frameserve.seconds", duration: "frameserve.duration" };
+  const CHOICE_KEYS = { kenburns: "frameserve.kenburns", bg: "frameserve.bg" };
+  const fullscreenButton = document.getElementById("menuFullscreen");
   const timeInputs = [...document.getElementById("menu").querySelectorAll("input[data-key]")];
   const stage = document.getElementById("stage");
   const menu = document.getElementById("menu");
@@ -58,9 +60,9 @@
     durationMs = Math.min(Number.isFinite(wanted) ? Math.max(0, Math.min(10, wanted)) : 0.9, seconds * 0.9) * 1000;
     shuffle = bool("shuffle", true);
     single = bool("single", true);
-    kenBurns = kenBurnsLevel(pick("kenburns"));
+    kenBurns = kenBurnsLevel(params.get("kenburns") ?? deviceValue(CHOICE_KEYS.kenburns) ?? cfg.kenburns);
     transition = validTransition(pick("transition"));
-    background = String(pick("bg", "background") || "black").toLowerCase();
+    background = String(params.get("bg") ?? deviceValue(CHOICE_KEYS.bg) ?? cfg.background ?? "black").toLowerCase();
     fit = String(pick("fit") || "contain").toLowerCase();
     order = pick("order") || "mtime_desc";
     refreshSeconds = clampInt(pick("refresh"), 60, 5, 3600);
@@ -72,6 +74,9 @@
     for (const input of timeInputs) {
       input.value = input.dataset.key === "seconds" ? seconds : (Number.isFinite(wanted) ? wanted : 0.9);
     }
+
+    document.getElementById("menuKenBurns").value = kenBurns;
+    document.getElementById("menuBackground").value = background === "blur" ? "blur" : "black";
 
     stage.classList.toggle("fit-cover", fit === "cover");
     hud.classList.toggle("hidden", !showHud);
@@ -499,7 +504,7 @@
 
   function bindKeys() {
     window.addEventListener("keydown", async (e) => {
-      if (e.target.tagName === "INPUT") return; // typing in the menu
+      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return; // typing in the menu
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         paused = !paused;
@@ -572,7 +577,34 @@
     }, 5000);
   }
 
+  const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+  function toggleFullscreen() {
+    const root = document.documentElement;
+    const action = isFullscreen()
+      ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+      : (root.requestFullscreen || root.webkitRequestFullscreen).call(root, { navigationUI: "hide" });
+    Promise.resolve(action).catch((err) => console.warn("Full screen failed:", err));
+  }
+
+  function bindFullscreenButton() {
+    const root = document.documentElement;
+    // Some browsers (notably iPhone Safari) cannot make a page full screen.
+    if (!root.requestFullscreen && !root.webkitRequestFullscreen) {
+      fullscreenButton.remove();
+      return;
+    }
+    fullscreenButton.addEventListener("click", () => {
+      toggleFullscreen();
+      menu.classList.add("hidden");
+    });
+    const relabel = () => { fullscreenButton.textContent = isFullscreen() ? "Exit full screen" : "Full screen"; };
+    document.addEventListener("fullscreenchange", relabel);
+    document.addEventListener("webkitfullscreenchange", relabel);
+  }
+
   function bindMenu() {
+    bindFullscreenButton();
     let hideTimer = null;
     const reveal = () => {
       menuButton.classList.add("show");
@@ -596,6 +628,7 @@
           localStorage.removeItem(COUNT_KEY);
           localStorage.removeItem(ROWS_KEY);
           Object.values(TIME_KEYS).forEach(k => localStorage.removeItem(k));
+          Object.values(CHOICE_KEYS).forEach(k => localStorage.removeItem(k));
         }
       } catch {
         // storage blocked: the choice cannot be remembered
@@ -603,7 +636,7 @@
       params.delete("count");
       params.delete("rows");
       params.delete("pair");
-      if (across === "") { params.delete("seconds"); params.delete("duration"); }
+      if (across === "") { ["seconds", "duration", "kenburns", "bg"].forEach(k => params.delete(k)); }
       menu.classList.add("hidden");
       await restart();
     });
@@ -611,6 +644,16 @@
       const input = e.target;
       const key = input.dataset.key;
       if (!key) return;
+      if (CHOICE_KEYS[key]) {
+        try {
+          localStorage.setItem(CHOICE_KEYS[key], input.value);
+        } catch {
+          // storage blocked: the choice cannot be remembered
+        }
+        params.delete(key);
+        await restart();
+        return;
+      }
       const value = parseFloat(input.value);
       if (Number.isFinite(value)) {
         const clamped = Math.max(Number(input.min), Math.min(Number(input.max), value));
@@ -624,7 +667,7 @@
       await restart();
     });
     window.addEventListener("keydown", (e) => {
-      if (e.target.tagName === "INPUT") return;
+      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
       if (e.key.toLowerCase() === "m") menu.classList.toggle("hidden");
       if (e.key === "Escape") menu.classList.add("hidden");
     });

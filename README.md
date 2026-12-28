@@ -63,7 +63,7 @@ To update, repeat step 1, then apply the container again.
 
 Open `/admin`, or tap or move the mouse to show the **☰** button and choose **All settings**. Saved changes reach every screen within a few seconds.
 
-The **☰** menu (or the **M** key) also sets 1 to 15 photos across and 1 to 5 rows for that screen only, along with seconds between changes and transition time. **Use default** goes back to the server settings. URL options override both.
+The **☰** menu (or the **M** key) also sets 1 to 15 photos across and 1 to 5 rows for that screen only, along with seconds between changes, transition time, Ken Burns and background. It also has a full screen button (not available on iPhone). **Use default** goes back to the server settings. URL options override both.
 
 Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
 
