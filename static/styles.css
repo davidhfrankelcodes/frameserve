@@ -166,3 +166,13 @@ html, body {
   border-radius: 8px;
 }
 .menu > * { flex-shrink: 0; } /* scroll instead of squashing */
+
+/* Menu and its button at 75% size. */
+.menu-button { width: 33px; height: 33px; font-size: 16.5px; }
+
+.menu {
+  top: 53px;
+  transform: scale(0.75);
+  transform-origin: top right;
+  max-height: calc((100% - 65px) / 0.75);
+}

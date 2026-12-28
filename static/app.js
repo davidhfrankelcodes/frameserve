@@ -26,7 +26,7 @@
   const COUNT_KEY = "frameserve.count";
   const ROWS_KEY = "frameserve.rows";
   const TIME_KEYS = { seconds: "frameserve.seconds", duration: "frameserve.duration" };
-  const CHOICE_KEYS = { kenburns: "frameserve.kenburns", bg: "frameserve.bg" };
+  const CHOICE_KEYS = { kenburns: "frameserve.kenburns", bg: "frameserve.bg", fit: "frameserve.fit" };
   const fullscreenButton = document.getElementById("menuFullscreen");
   const timeInputs = [...document.getElementById("menu").querySelectorAll("input[data-key]")];
   const stage = document.getElementById("stage");
@@ -63,7 +63,7 @@
     kenBurns = kenBurnsLevel(params.get("kenburns") ?? deviceValue(CHOICE_KEYS.kenburns) ?? cfg.kenburns);
     transition = validTransition(pick("transition"));
     background = String(params.get("bg") ?? deviceValue(CHOICE_KEYS.bg) ?? cfg.background ?? "black").toLowerCase();
-    fit = String(pick("fit") || "contain").toLowerCase();
+    fit = String(params.get("fit") ?? deviceValue(CHOICE_KEYS.fit) ?? cfg.fit ?? "contain").toLowerCase();
     order = pick("order") || "mtime_desc";
     refreshSeconds = clampInt(pick("refresh"), 60, 5, 3600);
     showHud = bool("hud", false);
@@ -77,6 +77,8 @@
 
     document.getElementById("menuKenBurns").value = kenBurns;
     document.getElementById("menuBackground").value = background === "blur" ? "blur" : "black";
+
+    document.getElementById("menuFit").value = fit === "cover" ? "cover" : "contain";
 
     stage.classList.toggle("fit-cover", fit === "cover");
     hud.classList.toggle("hidden", !showHud);
@@ -636,7 +638,7 @@
       params.delete("count");
       params.delete("rows");
       params.delete("pair");
-      if (across === "") { ["seconds", "duration", "kenburns", "bg"].forEach(k => params.delete(k)); }
+      if (across === "") { ["seconds", "duration", "kenburns", "bg", "fit"].forEach(k => params.delete(k)); }
       menu.classList.add("hidden");
       await restart();
     });
