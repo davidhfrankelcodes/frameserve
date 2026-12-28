@@ -43,7 +43,7 @@ type Settings struct {
 // Environment variables still work, as the starting values before anything is saved.
 func defaultSettings() Settings {
 	s := Settings{
-		Count:      envInt("IMAGES_PER_SLIDE", 2, 1, 15),
+		Count:      envInt("IMAGES_PER_SLIDE", 2, 1, 16),
 		Rows:       1,
 		Duration:   0.9,
 		Changes:    1,
@@ -94,8 +94,8 @@ var (
 
 func (s Settings) validate() error {
 	switch {
-	case s.Count < 1 || s.Count > 15:
-		return errors.New("photos across must be 1 to 15")
+	case s.Count < 1 || s.Count > 16:
+		return errors.New("photos across must be 1 to 16")
 	case s.Rows < 1 || s.Rows > 5:
 		return errors.New("rows must be 1 to 5")
 	case s.Duration < 0 || s.Duration > 10:

@@ -77,7 +77,7 @@
     const bool = (name, def) => truthy(params.get(name), cfg[name] ?? def);
     const every = parseFloat(params.get("seconds") ?? deviceValue(TIME_KEYS.seconds) ?? cfg.seconds);
     seconds = Number.isFinite(every) ? Math.max(0.07, Math.min(3600, every)) : 10;
-    count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 15);
+    count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 16);
     rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 5);
     if (!truthy(params.get("pair"), true)) count = rows = 1;
     total = count * rows;
