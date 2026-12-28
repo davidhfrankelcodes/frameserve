@@ -96,16 +96,16 @@ func (s Settings) validate() error {
 	switch {
 	case s.Count < 1 || s.Count > 16:
 		return errors.New("photos across must be 1 to 16")
-	case s.Rows < 1 || s.Rows > 5:
-		return errors.New("rows must be 1 to 5")
+	case s.Rows < 1 || s.Rows > 8:
+		return errors.New("rows must be 1 to 8")
 	case s.Duration < 0 || s.Duration > 10:
 		return errors.New("transition time must be 0 to 10 seconds")
 	case s.Seconds < 0.07 || s.Seconds > 3600:
 		return errors.New("seconds must be 0.07 to 3600")
 	case s.Refresh < 5 || s.Refresh > 3600:
 		return errors.New("folder re-scan must be 5 to 3600 seconds")
-	case s.Changes < 0 || s.Changes > 10:
-		return errors.New("photos changed at once must be All or 1 to 10")
+	case s.Changes < 0 || s.Changes > 7:
+		return errors.New("photos changed at once must be All or 1 to 7")
 	case s.OuterWidth < 0 || s.OuterWidth > 100:
 		return errors.New("outside border width must be 0 to 100")
 	case !slices.Contains(borderColors, s.OuterCol):
@@ -149,6 +149,10 @@ func newStore(dir string) *store {
 			saved.Changes = 0
 		}
 		saved.Single = nil
+		// Earlier versions allowed up to 10; keep the other settings.
+		if saved.Changes > 7 {
+			saved.Changes = 7
+		}
 		err = saved.validate()
 	}
 	if err != nil {

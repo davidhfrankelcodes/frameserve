@@ -78,7 +78,7 @@
     const every = parseFloat(params.get("seconds") ?? deviceValue(TIME_KEYS.seconds) ?? cfg.seconds);
     seconds = Number.isFinite(every) ? Math.max(0.07, Math.min(3600, every)) : 10;
     count = clampInt(params.get("count") ?? deviceValue(COUNT_KEY) ?? cfg.count, 2, 1, 16);
-    rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 5);
+    rows = clampInt(params.get("rows") ?? deviceValue(ROWS_KEY) ?? cfg.rows, 1, 1, 8);
     if (!truthy(params.get("pair"), true)) count = rows = 1;
     total = count * rows;
     const wanted = parseFloat(params.get("duration") ?? deviceValue(TIME_KEYS.duration) ?? cfg.duration);
@@ -87,7 +87,7 @@
     shuffle = bool("shuffle", true);
     // 0 (or "all") changes the whole screen.
     const chosen = params.get("changes") ?? (truthy(params.get("single"), true) ? deviceValue(CHANGES_KEY) ?? cfg.changes : 0);
-    const n = chosen === "all" ? 0 : clampInt(chosen, 1, 0, 10);
+    const n = chosen === "all" ? 0 : clampInt(chosen, 1, 0, 7);
     single = n > 0;
     changesAtOnce = Math.max(1, n);
     kenBurns = kenBurnsLevel(params.get("kenburns") ?? deviceValue(CHOICE_KEYS.kenburns) ?? cfg.kenburns);
@@ -520,6 +520,19 @@
     return names.map(name => EFFECTS[name]);
   }
 
+  // Start times for photos changing together: spread out in random order,
+  // but all finished before the next change is due.
+  function pickDelays(n) {
+    if (n < 2) return Array(n).fill(0);
+    const spread = Math.min(1000, Math.max(0, seconds * 1000 - durationMs) * 0.8);
+    const delays = [...Array(n).keys()].map(i => spread * (i === 0 ? 0 : (i + Math.random() * 0.6 - 0.3) / (n - 1 + 0.3)));
+    for (let i = n - 1; i > 0; i--) {
+      const k = Math.floor(Math.random() * (i + 1));
+      [delays[i], delays[k]] = [delays[k], delays[i]];
+    }
+    return delays;
+  }
+
   function makeCell(item, layer) {
     const cell = document.createElement("div");
     cell.className = "cell";
@@ -539,8 +552,12 @@
     const single1 = slide.length === 1 && slide[0].col === undefined;
     const columns = single1 ? 1 : rows > 1 ? count : slide.length;
     const layout = `${columns}x${single1 ? 1 : rows}`;
-    const animate = (el, effect) => {
-      if (effect && el.animate) el.animate(effect, { duration: durationMs, easing: "ease-in-out" });
+    // Until its delay is up, a photo stays in the starting state of its effect.
+    const animate = (el, effect, delay = 0) => {
+      if (!el.animate) return;
+      // With no transition, a delayed photo still has to stay hidden until its turn.
+      if (!effect && delay) el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: delay });
+      else if (effect) el.animate(effect, { duration: durationMs, delay, fill: "backwards", easing: "ease-in-out" });
     };
 
     const current = currentSlide();
@@ -556,12 +573,13 @@
       const keys = new Set(items.map(item => item.key));
       const old = live.filter(c => !keys.has(c.dataset.key));
       const effects = pickEffects(added.length);
+      const delays = pickDelays(added.length);
       added.forEach((item, i) => {
         current.appendChild(makeCell(item, layers[i]));
-        animate(layers[i], effects[i]);
+        animate(layers[i], effects[i], delays[i]);
       });
       for (const c of old) c.dataset.dead = "1";
-      setTimeout(() => old.forEach(c => c.remove()), durationMs + 50);
+      setTimeout(() => old.forEach(c => c.remove()), durationMs + Math.max(0, ...delays) + 50);
     } else {
       const layers = await Promise.all(items.map(item => makeLayer(item.photo)));
       const target = nextSlide();
@@ -574,13 +592,14 @@
       items.forEach((item, i) => target.appendChild(makeCell(item, layers[i])));
       // Several photos: each arrives its own way, with the old screen showing
       // behind until they land. A single photo moves as the whole screen.
-      const several = items.length > 1 && transition !== "none";
+      const several = items.length > 1;
       if (several) target.classList.add("entering");
       swapLayers();
       const effects = pickEffects(several ? items.length : 1);
       if (several) {
-        layers.forEach((layer, i) => animate(layer, effects[i]));
-        target.enterTimer = setTimeout(() => target.classList.remove("entering"), durationMs);
+        const delays = pickDelays(items.length);
+        layers.forEach((layer, i) => animate(layer, effects[i], delays[i]));
+        target.enterTimer = setTimeout(() => target.classList.remove("entering"), durationMs + Math.max(...delays));
       } else {
         animate(target, effects[0]);
       }
