@@ -13,7 +13,7 @@ This is a fork of [davidhfrankelcodes/frameserve](https://github.com/davidhfrank
 - **One-at-a-time changes:** one vertical photo is replaced while the others stay, in a random position.
 - **Subfolders:** photos in all subfolders are included.
 - **Better shuffle:** photos already shown are remembered in the browser, even across reloads, to cut down on repeats.
-- **Random transitions:** fade, slides, zoom and wipe.
+- **Random transitions:** fades, slides, wipes, flips, spins and more. When several photos change together, each gets a different one.
 - **Blurred background:** optional, instead of black.
 - **Ken Burns effect:** a slow zoom and pan on each photo.
 - **Click or tap to navigate:** right half for forward, left half for back.

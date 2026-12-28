@@ -18,6 +18,29 @@
     zoom: [{ opacity: 0, transform: "scale(1.25)" }, { opacity: 1, transform: "scale(1)" }],
     wipe: [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }],
   };
+  const from = (start, end) => [start, end];
+  const clip = (start, end) => from({ clipPath: start }, { clipPath: end });
+  const move = (start, end = "none") => from({ transform: start }, { transform: end });
+  const appear = (start, extra = {}) => from({ opacity: 0, transform: start, ...extra }, { opacity: 1, transform: "none", ...(extra.filter ? { filter: "none" } : {}) });
+  Object.assign(EFFECTS, {
+    "slide-down": move("translateY(-100%)"),
+    "slide-corner": move("translate(-100%, -100%)"),
+    "slide-corner-up": move("translate(100%, 100%)"),
+    "zoom-out": appear("scale(0.4)"),
+    "wipe-left": clip("inset(0 0 0 100%)", "inset(0 0 0 0)"),
+    "wipe-up": clip("inset(100% 0 0 0)", "inset(0 0 0 0)"),
+    "wipe-down": clip("inset(0 0 100% 0)", "inset(0 0 0 0)"),
+    "split-wide": clip("inset(0 50% 0 50%)", "inset(0 0 0 0)"),
+    "split-tall": clip("inset(50% 0 50% 0)", "inset(0 0 0 0)"),
+    circle: clip("circle(0% at 50% 50%)", "circle(75% at 50% 50%)"),
+    diamond: clip("polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%)", "polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%)"),
+    "flip-sideways": appear("perspective(900px) rotateY(90deg)"),
+    "flip-over": appear("perspective(900px) rotateX(90deg)"),
+    spin: appear("rotate(-180deg) scale(0.3)"),
+    swing: appear("rotate(15deg) scale(1.1)"),
+    grow: appear("scale(0.1)"),
+    "blur-in": appear("none", { filter: "blur(24px)" }),
+  });
   let lastEffect = "";
 
   const params = new URLSearchParams(location.search);
@@ -480,14 +503,21 @@
     return layer;
   }
 
-  function pickEffect() {
-    let name = transition;
-    if (name === "random") {
-      const choices = Object.keys(EFFECTS).filter(n => n !== lastEffect);
-      name = choices[Math.floor(Math.random() * choices.length)];
+  // One effect per changing photo. In random mode they are all different
+  // until every effect has been used.
+  function pickEffects(n) {
+    if (transition !== "random") return Array(n).fill(EFFECTS[transition]);
+    const names = [];
+    while (names.length < n) {
+      const pool = Object.keys(EFFECTS).filter(name => name !== lastEffect);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      names.push(...pool.slice(0, n - names.length));
+      lastEffect = names[names.length - 1];
     }
-    lastEffect = name;
-    return EFFECTS[name];
+    return names.map(name => EFFECTS[name]);
   }
 
   function makeCell(item, layer) {
@@ -509,8 +539,7 @@
     const single1 = slide.length === 1 && slide[0].col === undefined;
     const columns = single1 ? 1 : rows > 1 ? count : slide.length;
     const layout = `${columns}x${single1 ? 1 : rows}`;
-    const effect = pickEffect();
-    const animate = (el) => {
+    const animate = (el, effect) => {
       if (effect && el.animate) el.animate(effect, { duration: durationMs, easing: "ease-in-out" });
     };
 
@@ -526,9 +555,10 @@
       const layers = await Promise.all(added.map(item => makeLayer(item.photo)));
       const keys = new Set(items.map(item => item.key));
       const old = live.filter(c => !keys.has(c.dataset.key));
+      const effects = pickEffects(added.length);
       added.forEach((item, i) => {
         current.appendChild(makeCell(item, layers[i]));
-        animate(layers[i]);
+        animate(layers[i], effects[i]);
       });
       for (const c of old) c.dataset.dead = "1";
       setTimeout(() => old.forEach(c => c.remove()), durationMs + 50);
@@ -536,12 +566,24 @@
       const layers = await Promise.all(items.map(item => makeLayer(item.photo)));
       const target = nextSlide();
       target.textContent = "";
+      clearTimeout(target.enterTimer);
+      target.classList.remove("entering");
       target.dataset.layout = layout;
       target.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
       target.style.gridTemplateRows = `repeat(${single1 ? 1 : rows}, minmax(0, 1fr))`;
       items.forEach((item, i) => target.appendChild(makeCell(item, layers[i])));
+      // Several photos: each arrives its own way, with the old screen showing
+      // behind until they land. A single photo moves as the whole screen.
+      const several = items.length > 1 && transition !== "none";
+      if (several) target.classList.add("entering");
       swapLayers();
-      animate(target);
+      const effects = pickEffects(several ? items.length : 1);
+      if (several) {
+        layers.forEach((layer, i) => animate(layer, effects[i]));
+        target.enterTimer = setTimeout(() => target.classList.remove("entering"), durationMs);
+      } else {
+        animate(target, effects[0]);
+      }
     }
     shown = slide;
     updateStatus();
