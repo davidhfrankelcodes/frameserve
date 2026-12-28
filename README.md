@@ -8,7 +8,7 @@ This is a fork of [davidhfrankelcodes/frameserve](https://github.com/davidhfrank
 
 ## What's changed in this fork
 
-- **Photo grids:** up to 16 across and 5 high.
+- **Photo grids:** up to 16 across and 8 high.
 - **Transition time:** adjustable from 0 to 10 seconds.
 - **One-at-a-time changes:** one vertical photo is replaced while the others stay, in a random position.
 - **Subfolders:** photos in all subfolders are included.
@@ -63,7 +63,7 @@ To update, repeat step 1, then apply the container again.
 
 Open `/admin`, or tap or move the mouse to show the **☰** button and choose **All settings**. Saved changes reach every screen within a few seconds.
 
-The **☰** menu (or the **M** key) also sets 1 to 16 photos across and 1 to 5 rows for that screen only, along with seconds between changes, transition time, Ken Burns, background and photo fit. It also has a full screen button (not available on iPhone). **Use default** goes back to the server settings. URL options override both.
+The **☰** menu (or the **M** key) also sets 1 to 16 photos across and 1 to 8 rows for that screen only, along with seconds between changes, transition time, Ken Burns, background and photo fit. It also has a full screen button (not available on iPhone). **Use default** goes back to the server settings. URL options override both.
 
 Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
 
@@ -74,7 +74,7 @@ Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
 
 Older variables such as `IMAGES_PER_SLIDE` still set the starting values until you first save.
 
-**Photos changed at once** is **All** or 1 to 10. **All** changes the whole screen.
+**Photos changed at once** is **All** or 1 to 7. **All** changes the whole screen. Photos that change together start at slightly different, random moments.
 
 **Border between photos** applies when photo fit is **Fill the space**, and never goes around the outside. Set the width to 0 for none.
 
@@ -89,14 +89,14 @@ These override the server settings for one device, for example `/?count=3&second
 | Option | Values |
 |---|---|
 | `count` (across) | `1` to `16` |
-| `rows` | `1` to `5` |
+| `rows` | `1` to `8` |
 | `duration` | transition seconds, `0` to `10` |
 | `seconds` | `0.07` to `3600` |
 | `shuffle` | `1` or `0` |
 | `kenburns` | same values as `KEN_BURNS` |
 | `transition` | same values as `TRANSITION` |
 | `bg` | `black`, `white`, `darkgrey`, `lightgrey`, `blur` |
-| `changes` | `all`, or `1` to `10` |
+| `changes` | `all`, or `1` to `7` |
 | `outer` | `1` or `0` (outside border) |
 | `outerwidth` | `0` to `100` pixels |
 | `outercolor` | `black`, `white`, `darkgrey`, `lightgrey` |
