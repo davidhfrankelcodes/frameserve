@@ -584,6 +584,7 @@
       const layers = await Promise.all(items.map(item => makeLayer(item.photo)));
       const target = nextSlide();
       target.textContent = "";
+      clearTimeout(target.clearTimer);
       clearTimeout(target.enterTimer);
       target.classList.remove("entering");
       target.dataset.layout = layout;
@@ -596,13 +597,17 @@
       if (several) target.classList.add("entering");
       swapLayers();
       const effects = pickEffects(several ? items.length : 1);
+      let settled = durationMs; // when the new screen has fully arrived
       if (several) {
         const delays = pickDelays(items.length);
         layers.forEach((layer, i) => animate(layer, effects[i], delays[i]));
         target.enterTimer = setTimeout(() => target.classList.remove("entering"), durationMs + Math.max(...delays));
+        settled += Math.max(...delays);
       } else {
         animate(target, effects[0]);
       }
+      // Unload the old screen once it is covered, or it keeps costing memory and CPU.
+      current.clearTimer = setTimeout(() => { current.textContent = ""; }, settled + 50);
     }
     shown = slide;
     updateStatus();
