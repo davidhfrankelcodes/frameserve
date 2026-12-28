@@ -20,9 +20,15 @@ type Settings struct {
 	Count      int     `json:"count"` // columns
 	Rows       int     `json:"rows"`
 	Duration   float64 `json:"duration"` // transition time in seconds
+	Changes    int     `json:"changes"`  // photos replaced at once, 0 = all
+	Border     int     `json:"border"`   // pixels, crop mode only
+	BorderCol  string  `json:"bordercolor"`
+	Outer      bool    `json:"outer"` // border around the screen edge
+	OuterWidth int     `json:"outerwidth"`
+	OuterCol   string  `json:"outercolor"`
 	Seconds    float64 `json:"seconds"`
 	Shuffle    bool    `json:"shuffle"`
-	Single     bool    `json:"single"`
+	Single     *bool   `json:"single,omitempty"` // older setting; false now means Changes 0
 	Order      string  `json:"order"`
 	Transition string  `json:"transition"`
 	Background string  `json:"background"`
@@ -40,9 +46,13 @@ func defaultSettings() Settings {
 		Count:      envInt("IMAGES_PER_SLIDE", 2, 1, 15),
 		Rows:       1,
 		Duration:   0.9,
+		Changes:    1,
+		Border:     8,
+		BorderCol:  "black",
+		OuterWidth: 20,
+		OuterCol:   "black",
 		Seconds:    float64(envInt("SLIDE_SECONDS", 10, 1, 3600)),
 		Shuffle:    envBool("SHUFFLE", true),
-		Single:     envBool("ONE_AT_A_TIME", true),
 		Order:      "mtime_desc",
 		Transition: strings.ToLower(getenv("TRANSITION", "random")),
 		Background: strings.ToLower(getenv("BACKGROUND", "black")),
@@ -51,6 +61,9 @@ func defaultSettings() Settings {
 		Refresh:    60,
 		Awake:      true,
 		Fullscreen: true,
+	}
+	if !envBool("ONE_AT_A_TIME", true) {
+		s.Changes = 0
 	}
 	switch s.KenBurns {
 	case "true", "1", "yes", "on":
@@ -72,7 +85,8 @@ func defaultSettings() Settings {
 
 var (
 	transitions    = []string{"random", "fade", "slide", "slide-right", "slide-up", "zoom", "wipe", "none"}
-	backgrounds    = []string{"black", "blur"}
+	backgrounds    = []string{"black", "white", "darkgrey", "lightgrey", "blur"}
+	borderColors   = []string{"black", "white", "darkgrey", "lightgrey"}
 	kenBurnsLevels = []string{"off", "subtle", "medium", "strong", "extreme"}
 	fits           = []string{"contain", "cover"}
 	orders         = []string{"mtime_desc", "mtime_asc", "name_asc", "name_desc"}
@@ -90,6 +104,16 @@ func (s Settings) validate() error {
 		return errors.New("seconds must be 0.07 to 3600")
 	case s.Refresh < 5 || s.Refresh > 3600:
 		return errors.New("folder re-scan must be 5 to 3600 seconds")
+	case s.Changes < 0 || s.Changes > 10:
+		return errors.New("photos changed at once must be All or 1 to 10")
+	case s.OuterWidth < 0 || s.OuterWidth > 100:
+		return errors.New("outside border width must be 0 to 100")
+	case !slices.Contains(borderColors, s.OuterCol):
+		return errors.New("unknown outside border color")
+	case s.Border < 0 || s.Border > 50:
+		return errors.New("border width must be 0 to 50")
+	case !slices.Contains(borderColors, s.BorderCol):
+		return errors.New("unknown border color")
 	case !slices.Contains(transitions, s.Transition),
 		!slices.Contains(backgrounds, s.Background),
 		!slices.Contains(kenBurnsLevels, s.KenBurns),
@@ -121,6 +145,10 @@ func newStore(dir string) *store {
 		if saved.Seconds > 0 && saved.Seconds < 0.07 {
 			saved.Seconds = 0.07
 		}
+		if saved.Single != nil && !*saved.Single {
+			saved.Changes = 0
+		}
+		saved.Single = nil
 		err = saved.validate()
 	}
 	if err != nil {
@@ -199,6 +227,7 @@ func registerSettings(mux *http.ServeMux, st *store, password string) {
 			http.Error(w, "invalid settings", http.StatusBadRequest)
 			return
 		}
+		s.Single = nil
 		if err := s.validate(); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

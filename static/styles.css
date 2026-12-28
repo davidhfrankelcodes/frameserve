@@ -176,3 +176,18 @@ html, body {
   transform-origin: top right;
   max-height: calc((100% - 65px) / 0.75);
 }
+
+/* Background and border colors, set from the settings. */
+.stage, .slide, .layer { background: var(--bg, #000); }
+
+/* Crop mode: borders go between photos only, never around the outside. */
+.fit-cover .slide {
+  gap: var(--border, 8px);
+  background: var(--frame, #000);
+}
+
+/* Optional border around the screen edge. */
+.slide {
+  box-sizing: border-box;
+  border: var(--outer, 0px) solid var(--outer-color, #000);
+}

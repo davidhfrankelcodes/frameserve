@@ -25,7 +25,7 @@
     const body = {};
     for (const f of fields) {
       if (f.type === "checkbox") body[f.name] = f.checked;
-      else body[f.name] = (f.type === "number" || f.name === "count" || f.name === "rows") ? Number(f.value) : f.value;
+      else body[f.name] = (f.type === "number" || f.name === "count" || f.name === "rows" || f.name === "changes") ? Number(f.value) : f.value;
     }
     result.textContent = "Saving…";
     try {

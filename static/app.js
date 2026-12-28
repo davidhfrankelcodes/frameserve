@@ -6,7 +6,7 @@
 
   // Settings come from /api/config (edited on /admin). The on-screen menu
   // overrides the photo count for this device, and URL options override both:
-  // count, rows, duration, seconds, shuffle, single, order, transition, bg, kenburns, fit,
+  // count, rows, changes, border, bordercolor, outer, outerwidth, outercolor, duration, seconds, shuffle, single, order, transition, bg, kenburns, fit,
   // refresh, hud, awake, fullscreen.
 
   // Each effect animates the incoming slide over the outgoing one.
@@ -25,6 +25,9 @@
   // Defaults come from the server (/api/config); URL params override them.
   const COUNT_KEY = "frameserve.count";
   const ROWS_KEY = "frameserve.rows";
+  const CHANGES_KEY = "frameserve.changes";
+  const COLORS = { black: "#000", white: "#fff", darkgrey: "#333", lightgrey: "#ccc" };
+  let changesAtOnce = 1;
   const TIME_KEYS = { seconds: "frameserve.seconds", duration: "frameserve.duration" };
   const CHOICE_KEYS = { kenburns: "frameserve.kenburns", bg: "frameserve.bg", fit: "frameserve.fit" };
   const fullscreenButton = document.getElementById("menuFullscreen");
@@ -59,7 +62,11 @@
     // Never longer than the time between changes.
     durationMs = Math.min(Number.isFinite(wanted) ? Math.max(0, Math.min(10, wanted)) : 0.9, seconds * 0.9) * 1000;
     shuffle = bool("shuffle", true);
-    single = bool("single", true);
+    // 0 (or "all") changes the whole screen.
+    const chosen = params.get("changes") ?? (truthy(params.get("single"), true) ? deviceValue(CHANGES_KEY) ?? cfg.changes : 0);
+    const n = chosen === "all" ? 0 : clampInt(chosen, 1, 0, 10);
+    single = n > 0;
+    changesAtOnce = Math.max(1, n);
     kenBurns = kenBurnsLevel(params.get("kenburns") ?? deviceValue(CHOICE_KEYS.kenburns) ?? cfg.kenburns);
     transition = validTransition(pick("transition"));
     background = String(params.get("bg") ?? deviceValue(CHOICE_KEYS.bg) ?? cfg.background ?? "black").toLowerCase();
@@ -76,7 +83,16 @@
     }
 
     document.getElementById("menuKenBurns").value = kenBurns;
-    document.getElementById("menuBackground").value = background === "blur" ? "blur" : "black";
+    if (background !== "blur" && !COLORS[background]) background = "black";
+    document.getElementById("menuBackground").value = background;
+    stage.style.setProperty("--bg", COLORS[background] || "#000");
+    stage.style.setProperty("--frame", COLORS[pick("bordercolor")] || "#000");
+    stage.style.setProperty("--border", clampInt(pick("border"), 8, 0, 50) + "px");
+    stage.style.setProperty("--outer", (bool("outer", false) ? clampInt(pick("outerwidth"), 20, 0, 100) : 0) + "px");
+    stage.style.setProperty("--outer-color", COLORS[pick("outercolor")] || "#000");
+    for (const b of menu.querySelectorAll("button[data-changes]")) {
+      b.classList.toggle("selected", b.dataset.changes === (single ? String(changesAtOnce) : "all"));
+    }
 
     document.getElementById("menuFit").value = fit === "cover" ? "cover" : "contain";
 
@@ -277,7 +293,7 @@
 
   // Changes one spot in the grid. A wide photo can replace two vertical ones
   // that sit together, and two vertical photos can replace a wide one.
-  async function stepGrid(prev) {
+  async function stepGrid(prev, locked) {
     const onScreen = new Set(prev.map(p => p.name));
     const step = (prev.step || 0) + 1;
     const age = (group) => Math.max(...group.map(p => p.since || 0));
@@ -298,7 +314,8 @@
       if (onScreen.has(queue[i].name)) continue;
       const span = await spanOf(queue[i]);
       if (span === null) continue;
-      const groups = span === 2 ? wide.concat(pairs) : narrow.concat(wide);
+      const free = (group) => !group.some(p => locked.has(p.name));
+      const groups = (span === 2 ? wide.concat(pairs) : narrow.concat(wide)).filter(free);
       if (!groups.length) continue;
       const item = { ...queue.splice(i, 1)[0], span };
       let out = choose(groups);
@@ -307,7 +324,7 @@
         onScreen.add(item.name);
         const second = await takePhoto(1, onScreen);
         if (second && second.span === 1) added.push(second);
-        else if (narrow.length) out = choose(narrow);
+        else if (narrow.some(free)) out = choose(narrow.filter(free));
         else { queue.unshift(item); return null; }
       }
       let col = out[0].col;
@@ -353,20 +370,19 @@
   }
 
   // Replaces one photo of the current set. Returns null when the whole screen should change.
-  async function buildStep() {
-    const prev = history[history.length - 1];
+  async function buildOne(prev, locked) {
     if (!single || !tiling() || !prev) return null;
     if (rows > 1) {
       if (!prev.full || prev.tall !== tallFrames()) return null;
       if (!queue.length) refill();
-      return stepGrid(prev);
+      return stepGrid(prev, locked);
     }
     if (prev.length !== total) return null;
     if (!queue.length) refill();
     const changes = prev.changes || 0;
 
     // With one row, give horizontal photos their turn after a while.
-    if (rows === 1 && changes >= total * 2) {
+    if (rows === 1 && !locked.size && changes >= total * 2) {
       for (let i = 0; i < queue.length; i++) {
         if (await isPortrait(queue[i]) === false) return queue.splice(i, 1);
       }
@@ -377,8 +393,10 @@
       // Random position. Each one changes once per round, in a new order each time.
       let bag = (prev.bag || []).slice();
       if (!bag.length) bag = [...Array(total).keys()];
-      let choices = bag.filter(n => total < 3 || n !== prev.last);
-      if (!choices.length) choices = bag;
+      const free = (n) => !locked.has(prev[n].name);
+      let choices = bag.filter(n => free(n) && (total < 3 || n !== prev.last));
+      if (!choices.length) choices = [...Array(total).keys()].filter(free);
+      if (!choices.length) return null;
       const slot = choices[Math.floor(Math.random() * choices.length)];
       slide[slot] = queue.splice(i, 1)[0];
       slide.bag = bag.filter(n => n !== slot);
@@ -387,6 +405,23 @@
       return slide;
     }
     return null;
+  }
+
+  // Replaces the chosen number of photos. Returns null when the whole screen should change.
+  async function buildStep() {
+    let slide = history[history.length - 1];
+    const locked = new Set();
+    let result = null;
+    for (let n = 0; n < changesAtOnce; n++) {
+      const next = await buildOne(slide, locked);
+      if (!next) break;
+      for (const p of next) {
+        if (!slide.some(q => q.name === p.name)) locked.add(p.name);
+      }
+      slide = result = next;
+      if (next.length === 1 && total > 1) break; // a full-screen horizontal photo
+    }
+    return result;
   }
 
   function updateStatus() {
@@ -484,7 +519,7 @@
     const onScreen = new Set(live.map(c => c.dataset.key));
     const added = items.filter(item => !onScreen.has(item.key));
     const partial = single && current.dataset.layout === layout && shown.length > 1 &&
-      added.length <= 2 && added.length < items.length;
+      added.length <= 2 * changesAtOnce && added.length < items.length;
 
     if (partial) {
       // Lay the new frames over the old ones, then drop the old ones.
@@ -755,13 +790,16 @@
     menu.addEventListener("click", async (e) => {
       e.stopPropagation();
       const { count: across, rows: high } = e.target.dataset;
-      if (across === undefined && high === undefined) return;
+      const swaps = e.target.dataset.changes;
+      if (across === undefined && high === undefined && swaps === undefined) return;
       try {
-        if (high !== undefined) localStorage.setItem(ROWS_KEY, high);
+        if (swaps !== undefined) localStorage.setItem(CHANGES_KEY, swaps);
+        else if (high !== undefined) localStorage.setItem(ROWS_KEY, high);
         else if (across) localStorage.setItem(COUNT_KEY, across);
         else {
           localStorage.removeItem(COUNT_KEY);
           localStorage.removeItem(ROWS_KEY);
+          localStorage.removeItem(CHANGES_KEY);
           Object.values(TIME_KEYS).forEach(k => localStorage.removeItem(k));
           Object.values(CHOICE_KEYS).forEach(k => localStorage.removeItem(k));
         }
@@ -771,6 +809,7 @@
       params.delete("count");
       params.delete("rows");
       params.delete("pair");
+      if (swaps !== undefined || across === "") { params.delete("changes"); params.delete("single"); }
       if (across === "") { ["seconds", "duration", "kenburns", "bg", "fit"].forEach(k => params.delete(k)); }
       menu.classList.add("hidden");
       await restart();

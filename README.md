@@ -74,6 +74,14 @@ Settings are stored in `/config/settings.json`, so keep `/config` on a volume.
 
 Older variables such as `IMAGES_PER_SLIDE` still set the starting values until you first save.
 
+**Photos changed at once** is **All** or 1 to 10. **All** changes the whole screen.
+
+**Border between photos** applies when photo fit is **Fill the space**, and never goes around the outside. Set the width to 0 for none.
+
+**Outside border** is a separate, optional frame around the screen, with its own width and color.
+
+**Background** can be black, white, dark grey, light grey or blur.
+
 ## Per-screen URL options
 
 These override the server settings for one device, for example `/?count=3&seconds=20&bg=blur`.
@@ -84,10 +92,16 @@ These override the server settings for one device, for example `/?count=3&second
 | `rows` | `1` to `5` |
 | `duration` | transition seconds, `0` to `10` |
 | `seconds` | `0.07` to `3600` |
-| `shuffle`, `single` | `1` or `0` |
+| `shuffle` | `1` or `0` |
 | `kenburns` | same values as `KEN_BURNS` |
 | `transition` | same values as `TRANSITION` |
-| `bg` | `black`, `blur` |
+| `bg` | `black`, `white`, `darkgrey`, `lightgrey`, `blur` |
+| `changes` | `all`, or `1` to `10` |
+| `outer` | `1` or `0` (outside border) |
+| `outerwidth` | `0` to `100` pixels |
+| `outercolor` | `black`, `white`, `darkgrey`, `lightgrey` |
+| `border` | `0` to `50` pixels (crop mode) |
+| `bordercolor` | `black`, `white`, `darkgrey`, `lightgrey` |
 | `fit` | `contain` (default), `cover` |
 | `order` | `mtime_desc` (default), `mtime_asc`, `name_asc`, `name_desc` |
 | `refresh` | seconds between folder re-scans (default `60`) |
